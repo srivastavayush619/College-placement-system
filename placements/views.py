@@ -1,0 +1,894 @@
+"""Views for authentication, Student, Placement Admin, and College Management modules."""
+
+import csv
+import json
+from django.contrib import messages
+from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from .decorators import role_required
+from .forms import (
+    ApplicationStatusUpdateForm,
+    CompanyDriveForm,
+    OffCampusAdminForm,
+    OffCampusFilterForm,
+    OffCampusStudentForm,
+    StudentFilterForm,
+    StudentProfileUpdateForm,
+    StudentRegistrationForm,
+    StyledAuthenticationForm,
+    StyledPasswordChangeForm,
+    UserProfileUpdateForm,
+)
+from .models import (
+    BRANCH_CHOICES,
+    Application,
+    CompanyCategory,
+    CompanyDrive,
+    OffCampusApplication,
+    StudentProfile,
+    User,
+)
+from .services import (
+    PlacementPolicyError,
+    apply_to_drive,
+    build_analytics_data,
+    evaluate_student_drive_eligibility,
+    filter_offcampus_queryset,
+    filter_students_queryset,
+)
+
+
+# ---------------------------------------------------------------------------
+# Authentication & Shared Views
+# ---------------------------------------------------------------------------
+
+
+def _safe_next_url(request, fallback_url_name):
+    """Return a safe internal redirect URL from POST/GET 'next', or reverse fallback."""
+    candidate = (request.POST.get("next") or request.GET.get("next") or "").strip()
+    if candidate and url_has_allowed_host_and_scheme(
+        candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return reverse(fallback_url_name)
+
+
+def home_view(request):
+    if request.user.is_authenticated:
+        return redirect("placements:dashboard_redirect")
+    return redirect("placements:login")
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect("placements:dashboard_redirect")
+
+    form = StyledAuthenticationForm(request, data=request.POST or None)
+    if request.method == "POST":
+        if form.is_valid():
+            user = form.get_user()
+            login(request, user)
+            messages.success(
+                request,
+                f"Welcome back, {user.get_full_name().strip() or user.username}!",
+            )
+            next_url = _safe_next_url(request, user.get_dashboard_url_name())
+            return redirect(next_url)
+        messages.error(request, "Invalid username or password. Please try again.")
+
+    return render(request, "auth/login.html", {"form": form})
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    messages.info(request, "You have been logged out securely.")
+    return redirect("placements:login")
+
+
+def register_student_view(request):
+    if request.user.is_authenticated:
+        return redirect("placements:dashboard_redirect")
+
+    form = StudentRegistrationForm(request.POST or None, request.FILES or None)
+    if request.method == "POST":
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            messages.success(
+                request,
+                "Registration successful! Your student profile is ready.",
+            )
+            return redirect("placements:student_dashboard")
+        messages.error(request, "Please correct the errors highlighted below.")
+
+    return render(request, "auth/register.html", {"form": form})
+
+
+@login_required
+def password_change_view(request):
+    form = StyledPasswordChangeForm(user=request.user, data=request.POST or None)
+    if request.method == "POST":
+        if form.is_valid():
+            user = form.save()
+            update_session_auth_hash(request, user)
+            messages.success(request, "Your password has been updated successfully.")
+            return redirect(user.get_dashboard_url_name())
+        messages.error(request, "Could not update password. Please check the form errors.")
+
+    return render(request, "auth/password_change.html", {"form": form})
+
+
+@login_required
+def dashboard_redirect_view(request):
+    return redirect(request.user.get_dashboard_url_name())
+
+
+@login_required
+def policy_view(request):
+    return render(request, "shared/policy.html")
+
+
+# ---------------------------------------------------------------------------
+# Student Module Views
+# ---------------------------------------------------------------------------
+
+
+def _get_student_profile_or_403(user):
+    profile, _ = StudentProfile.objects.get_or_create(
+        user=user,
+        defaults={
+            "roll_no": f"TEMP-{user.pk}",
+            "course": "B.Tech",
+            "branch": "CSE",
+            "section": "A",
+            "cgpa": 0,
+            "active_backlogs": 0,
+            "phone": "N/A",
+        },
+    )
+    return profile
+
+
+@role_required(User.Role.STUDENT)
+def student_dashboard(request):
+    student = _get_student_profile_or_403(request.user)
+    today = timezone.localdate()
+
+    ongoing_drives = CompanyDrive.objects.filter(
+        is_active=True, application_deadline__gte=today
+    ).order_by("application_deadline", "-drive_date")
+
+    app_map = {
+        app.drive_id: app
+        for app in Application.objects.filter(student=student).select_related("drive")
+    }
+
+    drive_cards = []
+    eligible_count = 0
+    for drive in ongoing_drives:
+        existing_app = app_map.get(drive.id)
+        eligibility = evaluate_student_drive_eligibility(student, drive, existing_app)
+        if eligibility.can_apply:
+            eligible_count += 1
+        drive_cards.append(
+            {
+                "drive": drive,
+                "eligibility": eligibility,
+                "application": existing_app,
+            }
+        )
+
+    recent_applications = student.applications.select_related("drive")[:5]
+    offcampus_count = student.offcampus_applications.count()
+
+    context = {
+        "student": student,
+        "ongoing_count": ongoing_drives.count(),
+        "eligible_count": eligible_count,
+        "applications_count": len(app_map),
+        "offcampus_count": offcampus_count,
+        "drive_cards": drive_cards[:6],
+        "recent_applications": recent_applications,
+    }
+    return render(request, "student/dashboard.html", context)
+
+
+@role_required(User.Role.STUDENT)
+def student_profile_view(request):
+    student = _get_student_profile_or_403(request.user)
+    user_form = UserProfileUpdateForm(request.POST or None, instance=request.user)
+    profile_form = StudentProfileUpdateForm(
+        request.POST or None, request.FILES or None, instance=student
+    )
+
+    if request.method == "POST":
+        if user_form.is_valid() and profile_form.is_valid():
+            user_form.save()
+            profile_form.save()
+            messages.success(request, "Profile updated successfully.")
+            return redirect("placements:student_profile")
+        messages.error(request, "Please fix the profile errors below.")
+
+    return render(
+        request,
+        "student/profile.html",
+        {
+            "student": student,
+            "user_form": user_form,
+            "profile_form": profile_form,
+        },
+    )
+
+
+@role_required(User.Role.STUDENT)
+def student_drives_view(request):
+    student = _get_student_profile_or_403(request.user)
+    today = timezone.localdate()
+
+    scope = request.GET.get("scope", "ongoing")
+    category = request.GET.get("category", "")
+    search_q = request.GET.get("q", "").strip()
+
+    drives_qs = CompanyDrive.objects.all()
+    if scope == "ongoing":
+        drives_qs = drives_qs.filter(is_active=True, application_deadline__gte=today)
+    if category in {CompanyCategory.MASS, CompanyCategory.CORE, CompanyCategory.DREAM}:
+        drives_qs = drives_qs.filter(category=category)
+    if search_q:
+        drives_qs = drives_qs.filter(
+            Q(company_name__icontains=search_q) | Q(job_role__icontains=search_q)
+        )
+
+    app_map = {
+        app.drive_id: app
+        for app in Application.objects.filter(student=student).select_related("drive")
+    }
+
+    drive_items = []
+    for drive in drives_qs:
+        existing_app = app_map.get(drive.id)
+        eligibility = evaluate_student_drive_eligibility(student, drive, existing_app)
+        drive_items.append(
+            {
+                "drive": drive,
+                "eligibility": eligibility,
+                "application": existing_app,
+            }
+        )
+
+    return render(
+        request,
+        "student/drives.html",
+        {
+            "student": student,
+            "drive_items": drive_items,
+            "scope": scope,
+            "selected_category": category,
+            "search_q": search_q,
+            "categories": CompanyCategory.choices,
+        },
+    )
+
+
+@role_required(User.Role.STUDENT)
+def student_drive_detail_view(request, pk):
+    student = _get_student_profile_or_403(request.user)
+    drive = get_object_or_404(CompanyDrive, pk=pk)
+    existing_app = Application.objects.filter(student=student, drive=drive).first()
+    eligibility = evaluate_student_drive_eligibility(student, drive, existing_app)
+
+    return render(
+        request,
+        "shared/drive_detail.html",
+        {
+            "drive": drive,
+            "student": student,
+            "eligibility": eligibility,
+            "application": existing_app,
+        },
+    )
+
+
+@role_required(User.Role.STUDENT)
+@require_POST
+def student_apply_drive_view(request, pk):
+    student = _get_student_profile_or_403(request.user)
+    drive = get_object_or_404(CompanyDrive, pk=pk)
+    next_url = _safe_next_url(request, "placements:student_drives")
+
+    try:
+        apply_to_drive(student, drive)
+        messages.success(
+            request,
+            f"Successfully applied to {drive.company_name} ({drive.job_role})!",
+        )
+    except PlacementPolicyError as exc:
+        messages.error(request, f"Application blocked: {exc}")
+
+    return redirect(next_url)
+
+
+@role_required(User.Role.STUDENT)
+def student_applications_view(request):
+    student = _get_student_profile_or_403(request.user)
+    applications = student.applications.select_related("drive").order_by("-applied_at")
+    return render(
+        request,
+        "student/applications.html",
+        {"student": student, "applications": applications},
+    )
+
+
+@role_required(User.Role.STUDENT)
+def student_offcampus_view(request):
+    student = _get_student_profile_or_403(request.user)
+    form = OffCampusStudentForm(request.POST or None, request.FILES or None)
+    if request.method == "POST":
+        if form.is_valid():
+            record = form.save(commit=False)
+            record.student = student
+            record.save()
+            messages.success(
+                request,
+                f"Off-campus application for {record.company_name} added.",
+            )
+            return redirect("placements:student_offcampus")
+        messages.error(request, "Could not add off-campus application. Check the fields.")
+
+    records = student.offcampus_applications.all()
+    return render(
+        request,
+        "student/offcampus.html",
+        {"student": student, "form": form, "records": records},
+    )
+
+
+@role_required(User.Role.STUDENT)
+def student_offcampus_edit_view(request, pk):
+    student = _get_student_profile_or_403(request.user)
+    record = get_object_or_404(OffCampusApplication, pk=pk, student=student)
+    form = OffCampusStudentForm(
+        request.POST or None, request.FILES or None, instance=record
+    )
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(
+                request,
+                f"Updated off-campus application for {record.company_name}.",
+            )
+            return redirect("placements:student_offcampus")
+        messages.error(request, "Please correct the errors below.")
+
+    return render(
+        request,
+        "student/offcampus_edit.html",
+        {"student": student, "record": record, "form": form},
+    )
+
+
+@role_required(User.Role.STUDENT)
+@require_POST
+def student_offcampus_delete_view(request, pk):
+    student = _get_student_profile_or_403(request.user)
+    record = get_object_or_404(OffCampusApplication, pk=pk, student=student)
+    company_name = record.company_name
+    record.delete()
+    messages.info(request, f"Removed off-campus record for {company_name}.")
+    return redirect("placements:student_offcampus")
+
+
+# ---------------------------------------------------------------------------
+# Placement Department Admin Module Views
+# ---------------------------------------------------------------------------
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_dashboard(request):
+    analytics = build_analytics_data()
+    recent_drives = CompanyDrive.objects.annotate(
+        applicant_count=Count("applications"),
+        placed_count=Count(
+            "applications",
+            filter=Q(applications__status=Application.Status.PLACED),
+        ),
+    )[:5]
+    recent_applications = Application.objects.select_related(
+        "student__user", "drive"
+    )[:6]
+
+    return render(
+        request,
+        "admin_panel/dashboard.html",
+        {
+            "kpis": analytics["kpis"],
+            "branch_rows": analytics["branch_rows"],
+            "chart_json": json.dumps(analytics["chart_payload"]),
+            "recent_drives": recent_drives,
+            "recent_applications": recent_applications,
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_analytics_view(request):
+    analytics = build_analytics_data()
+    return render(
+        request,
+        "shared/analytics.html",
+        {
+            "kpis": analytics["kpis"],
+            "branch_rows": analytics["branch_rows"],
+            "chart_json": json.dumps(analytics["chart_payload"]),
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_drives_list_view(request):
+    today = timezone.localdate()
+    scope = request.GET.get("scope", "all")
+    category = request.GET.get("category", "")
+    search_q = request.GET.get("q", "").strip()
+
+    drives_qs = CompanyDrive.objects.annotate(
+        applicant_count=Count("applications"),
+        placed_count=Count(
+            "applications",
+            filter=Q(applications__status=Application.Status.PLACED),
+        ),
+    )
+
+    if scope == "ongoing":
+        drives_qs = drives_qs.filter(is_active=True, application_deadline__gte=today)
+    if category in {CompanyCategory.MASS, CompanyCategory.CORE, CompanyCategory.DREAM}:
+        drives_qs = drives_qs.filter(category=category)
+    if search_q:
+        drives_qs = drives_qs.filter(
+            Q(company_name__icontains=search_q) | Q(job_role__icontains=search_q)
+        )
+
+    return render(
+        request,
+        "admin_panel/drives_list.html",
+        {
+            "drives": drives_qs,
+            "scope": scope,
+            "selected_category": category,
+            "search_q": search_q,
+            "categories": CompanyCategory.choices,
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_drive_create_view(request):
+    form = CompanyDriveForm(request.POST or None)
+    if request.method == "POST":
+        if form.is_valid():
+            drive = form.save(commit=False)
+            drive.created_by = request.user
+            drive.save()
+            messages.success(
+                request,
+                f"Company drive '{drive.company_name} - {drive.job_role}' created.",
+            )
+            return redirect("placements:admin_drives_list")
+        messages.error(request, "Please fix the errors in the drive form.")
+
+    return render(
+        request,
+        "admin_panel/drive_form.html",
+        {"form": form, "is_edit": False},
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_drive_update_view(request, pk):
+    drive = get_object_or_404(CompanyDrive, pk=pk)
+    form = CompanyDriveForm(request.POST or None, instance=drive)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Updated drive '{drive.company_name}'.")
+            return redirect("placements:admin_drives_list")
+        messages.error(request, "Could not update drive. Check the highlighted fields.")
+
+    return render(
+        request,
+        "admin_panel/drive_form.html",
+        {"form": form, "drive": drive, "is_edit": True},
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_drive_delete_view(request, pk):
+    drive = get_object_or_404(CompanyDrive, pk=pk)
+    if request.method == "POST":
+        name = f"{drive.company_name} ({drive.job_role})"
+        drive.delete()
+        messages.success(request, f"Deleted drive '{name}'.")
+        return redirect("placements:admin_drives_list")
+
+    return render(request, "admin_panel/drive_confirm_delete.html", {"drive": drive})
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_drive_detail_view(request, pk):
+    drive = get_object_or_404(CompanyDrive, pk=pk)
+    applications = drive.applications.select_related("student__user").order_by(
+        "student__roll_no"
+    )
+    return render(
+        request,
+        "shared/drive_detail.html",
+        {
+            "drive": drive,
+            "applications": applications,
+            "status_choices": Application.Status.choices,
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_students_list_view(request):
+    filter_form = StudentFilterForm(request.GET or None)
+    students = filter_students_queryset(
+        StudentProfile.objects.select_related("user").prefetch_related("applications__drive"),
+        request.GET,
+    )
+    return render(
+        request,
+        "admin_panel/students_list.html",
+        {
+            "filter_form": filter_form,
+            "students": students,
+            "query_string": request.GET.urlencode(),
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_students_export_csv_view(request):
+    students = filter_students_queryset(
+        StudentProfile.objects.select_related("user").prefetch_related("applications__drive"),
+        request.GET,
+    )
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="filtered_students_placements.csv"'
+    response.write("\ufeff")
+
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "Roll No",
+            "Username",
+            "Full Name",
+            "Email",
+            "Phone",
+            "Course",
+            "Branch",
+            "Section",
+            "CGPA",
+            "Active Backlogs",
+            "Offer Count",
+            "Highest Placed Category",
+            "Placed Companies",
+        ]
+    )
+
+    for s in students:
+        placed_companies = [
+            f"{app.drive.company_name} ({app.drive.category} - {app.drive.package_lpa} LPA)"
+            for app in s.applications.all()
+            if app.status == Application.Status.PLACED
+        ]
+        writer.writerow(
+            [
+                s.roll_no,
+                s.user.username,
+                s.full_name,
+                s.user.email,
+                s.phone,
+                s.course,
+                s.branch,
+                s.section,
+                s.cgpa,
+                s.active_backlogs,
+                s.offer_count,
+                s.highest_placed_category or "Unplaced",
+                "; ".join(placed_companies) if placed_companies else "None",
+            ]
+        )
+
+    return response
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_student_detail_view(request, pk):
+    student = get_object_or_404(
+        StudentProfile.objects.select_related("user"), pk=pk
+    )
+    applications = student.applications.select_related("drive").order_by("-applied_at")
+    offcampus_records = student.offcampus_applications.all()
+
+    return render(
+        request,
+        "admin_panel/student_detail.html",
+        {
+            "student": student,
+            "applications": applications,
+            "offcampus_records": offcampus_records,
+            "status_choices": Application.Status.choices,
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_applications_list_view(request):
+    applications = Application.objects.select_related("student__user", "drive")
+    drive_id = request.GET.get("drive", "").strip()
+    status = request.GET.get("status", "").strip()
+    branch = request.GET.get("branch", "").strip()
+    search_q = request.GET.get("q", "").strip()
+
+    if drive_id.isdigit():
+        applications = applications.filter(drive_id=int(drive_id))
+    if status:
+        applications = applications.filter(status=status)
+    if branch:
+        applications = applications.filter(student__branch=branch)
+    if search_q:
+        applications = applications.filter(
+            Q(student__user__username__icontains=search_q)
+            | Q(student__roll_no__icontains=search_q)
+            | Q(drive__company_name__icontains=search_q)
+        )
+
+    return render(
+        request,
+        "admin_panel/applications_list.html",
+        {
+            "applications": applications,
+            "drives": CompanyDrive.objects.order_by("company_name"),
+            "status_choices": Application.Status.choices,
+            "branch_choices": BRANCH_CHOICES,
+            "selected_drive": drive_id,
+            "selected_status": status,
+            "selected_branch": branch,
+            "search_q": search_q,
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_application_update_view(request, pk):
+    application = get_object_or_404(
+        Application.objects.select_related("student__user", "drive"), pk=pk
+    )
+    next_url = _safe_next_url(request, "placements:admin_applications_list")
+    form = ApplicationStatusUpdateForm(
+        request.POST or None, request.FILES or None, instance=application
+    )
+
+    if request.method == "POST":
+        if form.is_valid():
+            updated_app = form.save()
+            updated_app.student.recalculate_placement_status(save=True)
+            messages.success(
+                request,
+                f"Updated {updated_app.student.roll_no} ({updated_app.drive.company_name}) "
+                f"to '{updated_app.status}'. Offer count: {updated_app.student.offer_count}/2.",
+            )
+            return redirect(next_url)
+        messages.error(request, "Could not update application. Please check the file or inputs.")
+
+    return render(
+        request,
+        "admin_panel/application_update.html",
+        {"application": application, "form": form, "next_url": next_url},
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_offcampus_list_view(request):
+    filter_form = OffCampusFilterForm(request.GET or None)
+    add_form = OffCampusAdminForm(request.POST or None, request.FILES or None)
+
+    if request.method == "POST":
+        if add_form.is_valid():
+            record = add_form.save()
+            messages.success(
+                request,
+                f"Off-campus record added for {record.student.roll_no} at {record.company_name}.",
+            )
+            return redirect("placements:admin_offcampus_list")
+        messages.error(request, "Could not add off-campus record. Check the fields.")
+
+    records = filter_offcampus_queryset(
+        OffCampusApplication.objects.select_related("student__user"),
+        request.GET,
+    )
+    return render(
+        request,
+        "admin_panel/offcampus_list.html",
+        {
+            "filter_form": filter_form,
+            "add_form": add_form,
+            "records": records,
+            "status_choices": OffCampusApplication.Status.choices,
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+@require_POST
+def admin_offcampus_update_status_view(request, pk):
+    record = get_object_or_404(OffCampusApplication, pk=pk)
+    new_status = request.POST.get("status", "").strip()
+    valid_statuses = {choice[0] for choice in OffCampusApplication.Status.choices}
+    if new_status in valid_statuses:
+        record.status = new_status
+        if "offer_letter" in request.FILES:
+            record.offer_letter = request.FILES["offer_letter"]
+        record.save()
+        messages.success(
+            request,
+            f"Updated off-campus status for {record.student.roll_no} to {record.status}.",
+        )
+    else:
+        messages.error(request, "Invalid status selected.")
+    return redirect("placements:admin_offcampus_list")
+
+
+# ---------------------------------------------------------------------------
+# College Management Module Views (Read-Only Oversight)
+# ---------------------------------------------------------------------------
+
+
+@role_required(User.Role.MANAGEMENT)
+def management_dashboard(request):
+    analytics = build_analytics_data()
+    return render(
+        request,
+        "management/dashboard.html",
+        {
+            "kpis": analytics["kpis"],
+            "branch_rows": analytics["branch_rows"],
+            "chart_json": json.dumps(analytics["chart_payload"]),
+        },
+    )
+
+
+@role_required(User.Role.MANAGEMENT)
+def management_analytics_view(request):
+    analytics = build_analytics_data()
+    return render(
+        request,
+        "shared/analytics.html",
+        {
+            "kpis": analytics["kpis"],
+            "branch_rows": analytics["branch_rows"],
+            "chart_json": json.dumps(analytics["chart_payload"]),
+        },
+    )
+
+
+@role_required(User.Role.MANAGEMENT)
+def management_drives_list_view(request):
+    today = timezone.localdate()
+    scope = request.GET.get("scope", "all")
+    category = request.GET.get("category", "")
+    search_q = request.GET.get("q", "").strip()
+
+    drives_qs = CompanyDrive.objects.annotate(
+        applicant_count=Count("applications"),
+        placed_count=Count(
+            "applications",
+            filter=Q(applications__status=Application.Status.PLACED),
+        ),
+    )
+
+    if scope == "ongoing":
+        drives_qs = drives_qs.filter(is_active=True, application_deadline__gte=today)
+    if category in {CompanyCategory.MASS, CompanyCategory.CORE, CompanyCategory.DREAM}:
+        drives_qs = drives_qs.filter(category=category)
+    if search_q:
+        drives_qs = drives_qs.filter(
+            Q(company_name__icontains=search_q) | Q(job_role__icontains=search_q)
+        )
+
+    return render(
+        request,
+        "management/drives_list.html",
+        {
+            "drives": drives_qs,
+            "scope": scope,
+            "selected_category": category,
+            "search_q": search_q,
+            "categories": CompanyCategory.choices,
+        },
+    )
+
+
+@role_required(User.Role.MANAGEMENT)
+def management_drive_detail_view(request, pk):
+    drive = get_object_or_404(CompanyDrive, pk=pk)
+    applications = drive.applications.select_related("student__user").order_by(
+        "student__roll_no"
+    )
+    return render(
+        request,
+        "shared/drive_detail.html",
+        {
+            "drive": drive,
+            "applications": applications,
+            "read_only": True,
+        },
+    )
+
+
+@role_required(User.Role.MANAGEMENT)
+def management_students_list_view(request):
+    filter_form = StudentFilterForm(request.GET or None)
+    students = filter_students_queryset(
+        StudentProfile.objects.select_related("user").prefetch_related("applications__drive"),
+        request.GET,
+    )
+    return render(
+        request,
+        "management/students_list.html",
+        {"filter_form": filter_form, "students": students},
+    )
+
+
+@role_required(User.Role.MANAGEMENT)
+def management_student_detail_view(request, pk):
+    student = get_object_or_404(
+        StudentProfile.objects.select_related("user"), pk=pk
+    )
+    applications = student.applications.select_related("drive").order_by("-applied_at")
+    offcampus_records = student.offcampus_applications.all()
+
+    return render(
+        request,
+        "management/student_detail.html",
+        {
+            "student": student,
+            "applications": applications,
+            "offcampus_records": offcampus_records,
+        },
+    )
+
+
+@role_required(User.Role.MANAGEMENT)
+def management_offcampus_list_view(request):
+    params = request.GET.copy()
+    if "status" not in request.GET:
+        params["status"] = OffCampusApplication.Status.PLACED
+    filter_form = OffCampusFilterForm(params)
+    records = filter_offcampus_queryset(
+        OffCampusApplication.objects.select_related("student__user"),
+        params,
+    )
+    return render(
+        request,
+        "management/offcampus_list.html",
+        {
+            "filter_form": filter_form,
+            "records": records,
+            "showing_placed_default": "status" not in request.GET,
+        },
+    )

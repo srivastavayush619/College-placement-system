@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_edit %}Edit Drive{% else %}Add Company Drive{% endif %} | College Placement Portal{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Company Drive: {{ drive.company_name }}{% else %}Create New Company Drive{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card card-modern p-4">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Company Name *</label>
+        {{ form.company_name }}
+        <div class="text-danger small">{{ form.company_name.errors|join:", " }}</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Job Role *</label>
+        {{ form.job_role }}
+        <div class="text-danger small">{{ form.job_role.errors|join:", " }}</div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Category *</label>
+        {{ form.category }}
+        <div class="text-danger small">{{ form.category.errors|join:", " }}</div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Package (LPA) *</label>
+        {{ form.package_lpa }}
+        <div class="text-danger small">{{ form.package_lpa.errors|join:", " }}</div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Min CGPA *</label>
+        {{ form.min_cgpa }}
+        <div class="text-danger small">{{ form.min_cgpa.errors|join:", " }}</div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Max Backlogs *</label>
+        {{ form.max_backlogs }}
+        <div class="text-danger small">{{ form.max_backlogs.errors|join:", " }}</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Location</label>
+        {{ form.location }}
+        <div class="text-danger small">{{ form.location.errors|join:", " }}</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Application Deadline *</label>
+        {{ form.application_deadline }}
+        <div class="text-danger small">{{ form.application_deadline.errors|join:", " }}</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Drive Date *</label>
+        {{ form.drive_date }}
+        <div class="text-danger small">{{ form.drive_date.errors|join:", " }}</div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Eligible Courses *</label>
+        <div class="border rounded-3 p-3 bg-light">
+          <div class="row row-cols-2 g-2">
+            {% for checkbox in form.eligible_courses %}
+              <div class="col">
+                <div class="form-check">
+                  {{ checkbox.tag }}
+                  <label class="form-check-label" for="{{ checkbox.id_for_label }}">{{ checkbox.choice_label }}</label>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="text-danger small">{{ form.eligible_courses.errors|join:", " }}</div>
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Eligible Branches *</label>
+        <div class="border rounded-3 p-3 bg-light">
+          <div class="row row-cols-2 g-2">
+            {% for checkbox in form.eligible_branches %}
+              <div class="col">
+                <div class="form-check">
+                  {{ checkbox.tag }}
+                  <label class="form-check-label small" for="{{ checkbox.id_for_label }}">{{ checkbox.choice_label }}</label>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="text-danger small">{{ form.eligible_branches.errors|join:", " }}</div>
+      </div>
+
+      <div class="col-12">
+        <label class="form-label fw-semibold">Job Description *</label>
+        {{ form.job_description }}
+        <div class="text-danger small">{{ form.job_description.errors|join:", " }}</div>
+      </div>
+
+      <div class="col-12">
+        <div class="form-check">
+          {{ form.is_active }}
+          <label class="form-check-label fw-semibold" for="{{ form.is_active.id_for_label }}">
+            Drive is Active (visible for ongoing applications)
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-4 d-flex gap-2">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-check-lg me-1"></i> {% if is_edit %}Update Drive{% else %}Create Drive{% endif %}
+      </button>
+      <a href="{% url 'placements:admin_drives_list' %}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

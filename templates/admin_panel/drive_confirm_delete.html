@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Delete Drive | College Placement Portal{% endblock %}
+{% block page_title %}Delete Company Drive{% endblock %}
+
+{% block content %}
+<div class="card card-modern p-4 mx-auto" style="max-width: 560px;">
+  <h5 class="fw-bold text-danger mb-3"><i class="bi bi-exclamation-triangle-fill me-2"></i>Confirm Deletion</h5>
+  <p>
+    Are you sure you want to delete <strong>{{ drive.company_name }} &mdash; {{ drive.job_role }}</strong>?
+    This will also remove all associated on-campus applications and recalculate student offer counts.
+  </p>
+  <form method="post" class="d-flex gap-2">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Yes, Delete Drive</button>
+    <a href="{% url 'placements:admin_drives_list' %}" class="btn btn-outline-secondary">Cancel</a>
+  </form>
+</div>
+{% endblock %}

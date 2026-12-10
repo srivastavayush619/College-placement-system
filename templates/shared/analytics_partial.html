@@ -1,0 +1,136 @@
+<!-- Reusable Analytics KPI Cards, Chart.js Canvases, and Branch-wise Statistics Table -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Total Students</div>
+        <div class="h3 fw-bold mb-0">{{ kpis.total_students }}</div>
+        <small class="text-muted">Placed: {{ kpis.placed_students }} | Unplaced: {{ kpis.unplaced_students }}</small>
+      </div>
+      <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-people-fill"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Placement Rate</div>
+        <div class="h3 fw-bold mb-0">{{ kpis.placement_rate }}%</div>
+        <small class="text-success fw-semibold">{{ kpis.total_offers }} total on-campus offers</small>
+      </div>
+      <span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-graph-up-arrow"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Package Highlights</div>
+        <div class="h3 fw-bold mb-0">{{ kpis.highest_package }} LPA</div>
+        <small class="text-muted">Average: {{ kpis.average_package }} LPA</small>
+      </div>
+      <span class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-currency-rupee"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Campus Drives</div>
+        <div class="h3 fw-bold mb-0">{{ kpis.total_drives }}</div>
+        <small class="text-muted">Ongoing: {{ kpis.ongoing_drives }} | Off-Campus Placed: {{ kpis.offcampus_placed_count }}</small>
+      </div>
+      <span class="kpi-icon bg-info-subtle text-info"><i class="bi bi-building-check"></i></span>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-4">
+    <div class="card card-modern p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart me-2 text-success"></i>Placed vs. Unplaced Students</h6>
+      <div class="chart-container">
+        <canvas id="placedVsUnplacedChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card card-modern p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart me-2 text-primary"></i>Students vs. Number of Jobs Offered</h6>
+      <div class="chart-container">
+        <canvas id="jobsOfferedChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card card-modern p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-layers me-2 text-purple"></i>Category-Wise Breakdown (Mass / Core / Dream)</h6>
+      <div class="chart-container">
+        <canvas id="categoryBreakdownChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card card-modern p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-building me-2 text-primary"></i>Company &amp; Category Placement Breakdown</h6>
+      <div class="chart-container">
+        <canvas id="companyBreakdownChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card card-modern p-3 h-100">
+      <h6 class="fw-bold mb-3"><i class="bi bi-diagram-3 me-2 text-success"></i>Branch-Wise Placed vs. Unplaced</h6>
+      <div class="chart-container">
+        <canvas id="branchBreakdownChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card card-modern p-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0"><i class="bi bi-table me-2 text-primary"></i>Branch-Wise Placement Statistics</h5>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Branch</th>
+          <th class="text-center">Total Students</th>
+          <th class="text-center">Placed</th>
+          <th class="text-center">Unplaced</th>
+          <th class="text-center">Placement %</th>
+          <th class="text-center">Total Offers</th>
+          <th class="text-center">Mass</th>
+          <th class="text-center">Core</th>
+          <th class="text-center">Dream</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in branch_rows %}
+          <tr>
+            <td>
+              <span class="fw-semibold">{{ row.branch }}</span>
+              <div class="small text-muted">{{ row.branch_name }}</div>
+            </td>
+            <td class="text-center">{{ row.total }}</td>
+            <td class="text-center"><span class="badge bg-success-subtle text-success fw-semibold">{{ row.placed }}</span></td>
+            <td class="text-center"><span class="badge bg-secondary-subtle text-secondary fw-semibold">{{ row.unplaced }}</span></td>
+            <td class="text-center fw-semibold">{{ row.placement_rate }}%</td>
+            <td class="text-center fw-bold">{{ row.total_offers }}</td>
+            <td class="text-center"><span class="badge bg-secondary">{{ row.mass_offers }}</span></td>
+            <td class="text-center"><span class="badge bg-info text-dark">{{ row.core_offers }}</span></td>
+            <td class="text-center"><span class="badge bg-purple">{{ row.dream_offers }}</span></td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="9" class="text-center text-muted py-4">No student branch data available yet.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script id="analytics-chart-data" type="application/json">{{ chart_json|safe }}</script>

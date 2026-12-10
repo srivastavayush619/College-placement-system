@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Placement Analytics | College Placement Portal{% endblock %}
+{% block page_title %}Placement Analytics &amp; Insights{% endblock %}
+
+{% block content %}
+  {% include "shared/analytics_partial.html" %}
+{% endblock %}
+
+{% block extra_js %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="{% static 'js/analytics.js' %}"></script>
+{% endblock %}

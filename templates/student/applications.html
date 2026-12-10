@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% load placement_extras %}
+
+{% block title %}My Applications | College Placement Portal{% endblock %}
+{% block page_title %}On-Campus Application Tracker{% endblock %}
+
+{% block content %}
+<div class="card card-modern p-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h5 class="fw-bold mb-0">All On-Campus Applications</h5>
+      <small class="text-muted">Offers Held: <strong>{{ student.offer_count }} / 2</strong> | Highest Placed Category: <strong>{{ student.highest_placed_category|default:"None" }}</strong></small>
+    </div>
+    <a href="{% url 'placements:student_drives' %}" class="btn btn-primary btn-sm">Explore Drives</a>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Company</th>
+          <th>Role</th>
+          <th>Category</th>
+          <th>Package</th>
+          <th>Applied On</th>
+          <th>Status</th>
+          <th>Remarks</th>
+          <th>Offer Letter</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for app in applications %}
+          <tr>
+            <td class="fw-semibold">
+              <a href="{% url 'placements:student_drive_detail' app.drive.pk %}" class="text-decoration-none">
+                {{ app.drive.company_name }}
+              </a>
+            </td>
+            <td>{{ app.drive.job_role }}</td>
+            <td><span class="badge {{ app.drive.category|category_badge_class }}">{{ app.drive.category }}</span></td>
+            <td>{{ app.drive.package_lpa }} LPA</td>
+            <td>{{ app.applied_at|date:"M d, Y" }}</td>
+            <td><span class="badge {{ app.status|app_status_badge_class }}">{{ app.status }}</span></td>
+            <td class="small text-muted">{{ app.remarks|default:"—" }}</td>
+            <td>
+              {% if app.status == "Placed" and app.offer_letter %}
+                <a href="{{ app.offer_letter.url }}" target="_blank" class="btn btn-success btn-sm">
+                  <i class="bi bi-download me-1"></i> Download Offer
+                </a>
+              {% elif app.status == "Placed" %}
+                <span class="text-muted small">Pending upload</span>
+              {% else %}
+                <span class="text-muted small">&mdash;</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="8" class="text-center text-muted py-4">You haven't applied to any on-campus drives yet.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% load static placement_extras %}
+
+{% block title %}Placement Admin Dashboard | College Placement Portal{% endblock %}
+{% block page_title %}Placement Department Admin Dashboard{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'placements:admin_drive_create' %}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-circle me-1"></i> New Drive
+  </a>
+  <a href="{% url 'placements:admin_students_export_csv' %}" class="btn btn-outline-success btn-sm">
+    <i class="bi bi-filetype-csv me-1"></i> Export CSV
+  </a>
+{% endblock %}
+
+{% block content %}
+  {% include "shared/analytics_partial.html" %}
+
+  <div class="row g-4 mt-2">
+    <div class="col-lg-6">
+      <div class="card card-modern p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="fw-bold mb-0">Recent Company Drives</h5>
+          <a href="{% url 'placements:admin_drives_list' %}" class="btn btn-outline-primary btn-sm">Manage All</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Company</th>
+                <th>Category</th>
+                <th>Applicants</th>
+                <th>Placed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in recent_drives %}
+                <tr>
+                  <td>
+                    <a href="{% url 'placements:admin_drive_detail' d.pk %}" class="fw-semibold text-decoration-none">
+                      {{ d.company_name }}
+                    </a>
+                    <div class="small text-muted">{{ d.job_role }}</div>
+                  </td>
+                  <td><span class="badge {{ d.category|category_badge_class }}">{{ d.category }}</span></td>
+                  <td>{{ d.applicant_count }}</td>
+                  <td><span class="badge bg-success">{{ d.placed_count }}</span></td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-3">No drives created yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card card-modern p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="fw-bold mb-0">Latest On-Campus Applications</h5>
+          <a href="{% url 'placements:admin_applications_list' %}" class="btn btn-outline-primary btn-sm">Manage All</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Student</th>
+                <th>Company</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for app in recent_applications %}
+                <tr>
+                  <td>
+                    <span class="fw-semibold">{{ app.student.roll_no }}</span>
+                    <div class="small text-muted">{{ app.student.full_name }}</div>
+                  </td>
+                  <td>{{ app.drive.company_name }}</td>
+                  <td><span class="badge {{ app.status|app_status_badge_class }}">{{ app.status }}</span></td>
+                  <td class="text-end">
+                    <a href="{% url 'placements:admin_application_update' app.pk %}" class="btn btn-outline-primary btn-sm">Update</a>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-3">No applications submitted yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="{% static 'js/analytics.js' %}"></script>
+{% endblock %}

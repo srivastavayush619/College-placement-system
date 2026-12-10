@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}My Profile | College Placement Portal{% endblock %}
+{% block page_title %}My Profile &amp; Resume{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card card-modern p-4">
+      <div class="text-center mb-3">
+        <div class="kpi-icon bg-primary-subtle text-primary mx-auto mb-2" style="width:64px;height:64px;font-size:1.75rem;">
+          <i class="bi bi-person-fill"></i>
+        </div>
+        <h5 class="fw-bold mb-0">{{ student.full_name }}</h5>
+        <small class="text-muted">@{{ user.username }} &bull; {{ student.roll_no }}</small>
+      </div>
+      <ul class="list-group list-group-flush small mb-3">
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Course / Branch</span>
+          <span class="fw-semibold">{{ student.course }} / {{ student.branch }}</span>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Section</span>
+          <span class="fw-semibold">{{ student.section }}</span>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">CGPA / Backlogs</span>
+          <span class="fw-semibold">{{ student.cgpa }} / {{ student.active_backlogs }}</span>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">On-Campus Offers</span>
+          <span class="fw-semibold">{{ student.offer_count }} / 2 ({{ student.highest_placed_category|default:"Unplaced" }})</span>
+        </li>
+      </ul>
+      {% if student.resume %}
+        <a href="{{ student.resume.url }}" target="_blank" class="btn btn-outline-success btn-sm w-100">
+          <i class="bi bi-file-earmark-pdf me-1"></i> View / Download Current Resume
+        </a>
+      {% else %}
+        <div class="alert alert-warning py-2 small mb-0">No resume PDF uploaded yet.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card card-modern p-4">
+      <h5 class="fw-bold mb-3">Update Personal &amp; Academic Details</h5>
+      <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">First Name</label>
+            {{ user_form.first_name }}
+            <div class="text-danger small">{{ user_form.first_name.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Last Name</label>
+            {{ user_form.last_name }}
+            <div class="text-danger small">{{ user_form.last_name.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Email</label>
+            {{ user_form.email }}
+            <div class="text-danger small">{{ user_form.email.errors|join:", " }}</div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Roll Number</label>
+            {{ profile_form.roll_no }}
+            <div class="text-danger small">{{ profile_form.roll_no.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Course</label>
+            {{ profile_form.course }}
+            <div class="text-danger small">{{ profile_form.course.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Branch</label>
+            {{ profile_form.branch }}
+            <div class="text-danger small">{{ profile_form.branch.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Section</label>
+            {{ profile_form.section }}
+            <div class="text-danger small">{{ profile_form.section.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">CGPA</label>
+            {{ profile_form.cgpa }}
+            <div class="text-danger small">{{ profile_form.cgpa.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Active Backlogs</label>
+            {{ profile_form.active_backlogs }}
+            <div class="text-danger small">{{ profile_form.active_backlogs.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Phone</label>
+            {{ profile_form.phone }}
+            <div class="text-danger small">{{ profile_form.phone.errors|join:", " }}</div>
+          </div>
+          <div class="col-12">
+            <label class="form-label fw-semibold">Upload / Replace Resume (PDF)</label>
+            {{ profile_form.resume }}
+            <div class="text-danger small">{{ profile_form.resume.errors|join:", " }}</div>
+          </div>
+        </div>
+        <div class="mt-4">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-save me-1"></i> Save Profile Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

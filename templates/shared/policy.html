@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}Placement Policy | College Placement Portal{% endblock %}
+{% block page_title %}College Placement Policy{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-12">
+    <div class="card card-modern p-4 border-start border-4 border-primary">
+      <h4 class="fw-bold mb-2"><i class="bi bi-journal-check text-primary me-2"></i>On-Campus Placement Policy & Governance</h4>
+      <p class="text-muted mb-0">
+        All on-campus recruitment drives follow a strict, automated policy engine to ensure fair opportunities across students while allowing structured career progression.
+      </p>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card card-modern p-4 h-100">
+      <span class="badge bg-purple align-self-start mb-2">Tier 1 &bull; Highest</span>
+      <h5 class="fw-bold">Dream Category</h5>
+      <p class="text-muted small mb-0">
+        Premier product/consulting/high-compensation recruiters. Once placed in a <strong>Dream</strong> company, students are blocked from applying to <strong>Core</strong> or <strong>Mass</strong> drives.
+      </p>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card card-modern p-4 h-100">
+      <span class="badge bg-info text-dark align-self-start mb-2">Tier 2 &bull; Mid</span>
+      <h5 class="fw-bold">Core Category</h5>
+      <p class="text-muted small mb-0">
+        Domain-specific engineering, analytics, and core technology firms. Once placed in <strong>Core</strong>, students cannot apply to <strong>Mass</strong> companies, but may upgrade to <strong>Core</strong> or <strong>Dream</strong> until the 2-offer cap is reached.
+      </p>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card card-modern p-4 h-100">
+      <span class="badge bg-secondary align-self-start mb-2">Tier 3 &bull; Base</span>
+      <h5 class="fw-bold">Mass Category</h5>
+      <p class="text-muted small mb-0">
+        Large-scale IT/service recruiters hiring across branches. Once placed in <strong>Mass</strong>, students remain eligible to apply to <strong>Mass</strong>, <strong>Core</strong>, or <strong>Dream</strong> drives until the 2-offer cap is reached.
+      </p>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card card-modern p-4 h-100">
+      <h5 class="fw-bold mb-3">Category Upgrade Matrix (Dream &gt; Core &gt; Mass)</h5>
+      <div class="table-responsive">
+        <table class="table table-bordered align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Current Highest Offer</th>
+              <th class="text-center">Apply to Mass</th>
+              <th class="text-center">Apply to Core</th>
+              <th class="text-center">Apply to Dream</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="fw-semibold">Unplaced (0 Offers)</td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+            </tr>
+            <tr>
+              <td class="fw-semibold">Placed in Mass (1 Offer)</td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+            </tr>
+            <tr>
+              <td class="fw-semibold">Placed in Core (1 Offer)</td>
+              <td class="text-center"><span class="badge bg-danger">Blocked</span></td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+            </tr>
+            <tr>
+              <td class="fw-semibold">Placed in Dream (1 Offer)</td>
+              <td class="text-center"><span class="badge bg-danger">Blocked</span></td>
+              <td class="text-center"><span class="badge bg-danger">Blocked</span></td>
+              <td class="text-center"><span class="badge bg-success">Allowed</span></td>
+            </tr>
+            <tr class="table-warning">
+              <td class="fw-semibold">2 Offers Held (Max Cap)</td>
+              <td class="text-center" colspan="3"><span class="badge bg-dark">Blocked from All Further On-Campus Drives</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card card-modern p-4 h-100">
+      <h5 class="fw-bold mb-3">Additional Eligibility &amp; Tracking Rules</h5>
+      <ul class="list-group list-group-flush small">
+        <li class="list-group-item px-0">
+          <strong>1. Maximum 2-Offer Cap:</strong> Any student holding 2 on-campus offers is automatically blocked from further on-campus applications.
+        </li>
+        <li class="list-group-item px-0">
+          <strong>2. Academic Criteria:</strong> Student CGPA, active backlogs, course, and branch must satisfy every company drive's minimum requirements.
+        </li>
+        <li class="list-group-item px-0">
+          <strong>3. Drive Status Badges:</strong> Drives display <span class="badge bg-success">Eligible</span>, <span class="badge bg-primary">Applied</span>, <span class="badge bg-danger">Ineligible (Criteria)</span>, or <span class="badge bg-warning text-dark">Blocked (Placement Policy)</span>.
+        </li>
+        <li class="list-group-item px-0">
+          <strong>4. Off-Campus Tracker:</strong> Personal off-campus job applications and offers are tracked separately and do not count against the on-campus 2-offer cap.
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

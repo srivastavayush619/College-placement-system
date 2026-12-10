@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% load placement_extras %}
+
+{% block title %}{{ drive.company_name }} | Drive Details{% endblock %}
+{% block page_title %}Drive Details: {{ drive.company_name }}{% endblock %}
+
+{% block topbar_actions %}
+  {% if user.is_placement_admin %}
+    <a href="{% url 'placements:admin_drive_update' drive.pk %}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-pencil me-1"></i> Edit Drive
+    </a>
+    <a href="{% url 'placements:admin_drives_list' %}" class="btn btn-outline-secondary btn-sm">Back to Drives</a>
+  {% elif user.is_management %}
+    <a href="{% url 'placements:management_drives_list' %}" class="btn btn-outline-secondary btn-sm">Back to Drives</a>
+  {% else %}
+    <a href="{% url 'placements:student_drives' %}" class="btn btn-outline-secondary btn-sm">Back to Drives</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card card-modern p-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+          <span class="badge {{ drive.category|category_badge_class }} mb-2">{{ drive.category }} Category</span>
+          {% if drive.is_ongoing %}
+            <span class="badge bg-success-subtle text-success mb-2">Ongoing</span>
+          {% else %}
+            <span class="badge bg-secondary-subtle text-secondary mb-2">Closed</span>
+          {% endif %}
+          <h2 class="h4 fw-bold mb-1">{{ drive.company_name }} &mdash; {{ drive.job_role }}</h2>
+          <p class="text-muted mb-0"><i class="bi bi-geo-alt me-1"></i>{{ drive.location }}</p>
+        </div>
+        <div class="text-end">
+          <div class="h4 fw-bold text-primary mb-0">{{ drive.package_lpa }} LPA</div>
+          <small class="text-muted">Compensation Package</small>
+        </div>
+      </div>
+
+      <hr>
+      <h6 class="fw-bold text-uppercase small text-muted mb-2">Job Description</h6>
+      <div class="mb-4" style="white-space: pre-line;">{{ drive.job_description }}</div>
+
+      <h6 class="fw-bold text-uppercase small text-muted mb-2">Eligibility Criteria</h6>
+      <div class="row g-3">
+        <div class="col-sm-6 col-md-3">
+          <div class="p-3 bg-light rounded-3">
+            <div class="small text-muted">Minimum CGPA</div>
+            <div class="fw-bold fs-5">{{ drive.min_cgpa }}</div>
+          </div>
+        </div>
+        <div class="col-sm-6 col-md-3">
+          <div class="p-3 bg-light rounded-3">
+            <div class="small text-muted">Max Backlogs</div>
+            <div class="fw-bold fs-5">{{ drive.max_backlogs }}</div>
+          </div>
+        </div>
+        <div class="col-sm-6 col-md-3">
+          <div class="p-3 bg-light rounded-3">
+            <div class="small text-muted">Apply Deadline</div>
+            <div class="fw-bold">{{ drive.application_deadline }}</div>
+          </div>
+        </div>
+        <div class="col-sm-6 col-md-3">
+          <div class="p-3 bg-light rounded-3">
+            <div class="small text-muted">Drive Date</div>
+            <div class="fw-bold">{{ drive.drive_date }}</div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="p-3 bg-light rounded-3">
+            <div class="small text-muted">Eligible Courses</div>
+            <div class="fw-semibold">{{ drive.eligible_courses|join_list }}</div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="p-3 bg-light rounded-3">
+            <div class="small text-muted">Eligible Branches</div>
+            <div class="fw-semibold">{{ drive.eligible_branches|join_list }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% if user.is_student and eligibility %}
+      <div class="card card-modern p-4">
+        <h5 class="fw-bold mb-3">Your Eligibility Status</h5>
+        <div class="mb-3">
+          <span class="badge {{ eligibility.status_badge|eligibility_badge_class }} fs-6 px-3 py-2">
+            {{ eligibility.status_badge }}
+          </span>
+        </div>
+        <p class="small text-muted mb-3">{{ eligibility.reason }}</p>
+
+        <ul class="list-group list-group-flush small mb-4">
+          <li class="list-group-item px-0 d-flex justify-content-between">
+            <span>Your CGPA</span>
+            <span class="fw-semibold">{{ student.cgpa }} (Req: {{ drive.min_cgpa }})</span>
+          </li>
+          <li class="list-group-item px-0 d-flex justify-content-between">
+            <span>Your Backlogs</span>
+            <span class="fw-semibold">{{ student.active_backlogs }} (Max: {{ drive.max_backlogs }})</span>
+          </li>
+          <li class="list-group-item px-0 d-flex justify-content-between">
+            <span>Course / Branch</span>
+            <span class="fw-semibold">{{ student.course }} / {{ student.branch }}</span>
+          </li>
+          <li class="list-group-item px-0 d-flex justify-content-between">
+            <span>Current Offers</span>
+            <span class="fw-semibold">{{ student.offer_count }} / 2 ({{ student.highest_placed_category|default:"Unplaced" }})</span>
+          </li>
+        </ul>
+
+        {% if eligibility.can_apply %}
+          <form method="post" action="{% url 'placements:student_apply_drive' drive.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'placements:student_drive_detail' drive.pk %}">
+            <button type="submit" class="btn btn-success w-100 fw-semibold">
+              <i class="bi bi-send-check me-1"></i> Apply Now (1-Click)
+            </button>
+          </form>
+        {% elif application %}
+          <div class="alert alert-info mb-0 small">
+            Current Application Status: <strong>{{ application.status }}</strong>
+          </div>
+        {% else %}
+          <button type="button" class="btn btn-secondary w-100" disabled>
+            Cannot Apply
+          </button>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="card card-modern p-4">
+        <h5 class="fw-bold mb-2">Drive Summary</h5>
+        <p class="text-muted small">Total Applicants: <strong>{{ applications|length }}</strong></p>
+        <a href="{% url 'placements:policy' %}" class="btn btn-outline-primary btn-sm">
+          <i class="bi bi-journal-text me-1"></i> View Placement Rules
+        </a>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if not user.is_student %}
+  <div class="card card-modern p-4 mt-4">
+    <h5 class="fw-bold mb-3">Applicants ({{ applications|length }})</h5>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Roll No</th>
+            <th>Student</th>
+            <th>Course / Branch</th>
+            <th>CGPA</th>
+            <th>Status</th>
+            <th>Offer Letter</th>
+            {% if user.is_placement_admin %}<th>Action</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for app in applications %}
+            <tr>
+              <td class="fw-semibold">{{ app.student.roll_no }}</td>
+              <td>
+                {{ app.student.full_name }}
+                <div class="small text-muted">@{{ app.student.user.username }}</div>
+              </td>
+              <td>{{ app.student.course }} / {{ app.student.branch }} ({{ app.student.section }})</td>
+              <td>{{ app.student.cgpa }}</td>
+              <td><span class="badge {{ app.status|app_status_badge_class }}">{{ app.status }}</span></td>
+              <td>
+                {% if app.offer_letter %}
+                  <a href="{{ app.offer_letter.url }}" target="_blank" class="btn btn-outline-success btn-sm">
+                    <i class="bi bi-download"></i> Offer
+                  </a>
+                {% else %}
+                  <span class="text-muted small">&mdash;</span>
+                {% endif %}
+              </td>
+              {% if user.is_placement_admin %}
+                <td>
+                  <a href="{% url 'placements:admin_application_update' app.pk %}?next={% url 'placements:admin_drive_detail' drive.pk %}"
+                     class="btn btn-primary btn-sm">
+                    Update Status
+                  </a>
+                </td>
+              {% endif %}
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="7" class="text-center text-muted py-4">No applications received for this drive yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% load placement_extras %}
+
+{% block title %}Student Dashboard | College Placement Portal{% endblock %}
+{% block page_title %}Student Dashboard{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'placements:student_drives' %}" class="btn btn-primary btn-sm">
+    <i class="bi bi-briefcase me-1"></i> Browse Drives
+  </a>
+{% endblock %}
+
+{% block content %}
+<!-- Placement Status Banner -->
+{% if student.offer_count >= 2 %}
+  <div class="alert alert-warning d-flex align-items-center mb-4" role="alert">
+    <i class="bi bi-award-fill fs-4 me-3"></i>
+    <div>
+      <strong>Maximum 2-Offer Cap Reached!</strong> You hold {{ student.offer_count }} on-campus offers (Highest: {{ student.highest_placed_category }}). Per college placement policy, further on-campus applications are blocked.
+    </div>
+  </div>
+{% elif student.offer_count == 1 %}
+  <div class="alert alert-info d-flex align-items-center mb-4" role="alert">
+    <i class="bi bi-info-circle-fill fs-4 me-3"></i>
+    <div>
+      <strong>Placed in {{ student.highest_placed_category }} Category (1/2 Offers).</strong>
+      {% if student.highest_placed_category == "Dream" %}
+        You can only apply to other <strong>Dream</strong> drives until the 2-offer cap.
+      {% elif student.highest_placed_category == "Core" %}
+        You can apply to <strong>Core</strong> or <strong>Dream</strong> drives (Mass drives are blocked).
+      {% else %}
+        You can apply to <strong>Mass</strong>, <strong>Core</strong>, or <strong>Dream</strong> drives until the 2-offer cap.
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Academic Standing</div>
+        <div class="h3 fw-bold mb-0">{{ student.cgpa }} CGPA</div>
+        <small class="text-muted">Backlogs: {{ student.active_backlogs }} | {{ student.course }} {{ student.branch }}</small>
+      </div>
+      <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-mortarboard"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">On-Campus Offers</div>
+        <div class="h3 fw-bold mb-0">{{ student.offer_count }} / 2</div>
+        <small class="text-muted">Highest: {{ student.highest_placed_category|default:"Unplaced" }}</small>
+      </div>
+      <span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-trophy"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Ongoing Drives</div>
+        <div class="h3 fw-bold mb-0">{{ ongoing_count }}</div>
+        <small class="text-success fw-semibold">{{ eligible_count }} eligible to apply</small>
+      </div>
+      <span class="kpi-icon bg-info-subtle text-info"><i class="bi bi-briefcase"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Applications</div>
+        <div class="h3 fw-bold mb-0">{{ applications_count }}</div>
+        <small class="text-muted">Off-Campus Tracked: {{ offcampus_count }}</small>
+      </div>
+      <span class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-file-earmark-text"></i></span>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card card-modern p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Ongoing On-Campus Drives</h5>
+        <a href="{% url 'placements:student_drives' %}" class="btn btn-outline-primary btn-sm">View All</a>
+      </div>
+      <div class="list-group list-group-flush">
+        {% for item in drive_cards %}
+          <div class="list-group-item px-0 py-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+              <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                  <a href="{% url 'placements:student_drive_detail' item.drive.pk %}" class="fw-bold text-decoration-none text-dark">
+                    {{ item.drive.company_name }}
+                  </a>
+                  <span class="badge {{ item.drive.category|category_badge_class }}">{{ item.drive.category }}</span>
+                  <span class="badge {{ item.eligibility.status_badge|eligibility_badge_class }}">{{ item.eligibility.status_badge }}</span>
+                </div>
+                <div class="small text-muted">
+                  {{ item.drive.job_role }} &bull; <strong>{{ item.drive.package_lpa }} LPA</strong> &bull; Deadline: {{ item.drive.application_deadline }}
+                </div>
+              </div>
+              <div class="d-flex gap-2">
+                <a href="{% url 'placements:student_drive_detail' item.drive.pk %}" class="btn btn-outline-secondary btn-sm">Details</a>
+                {% if item.eligibility.can_apply %}
+                  <form method="post" action="{% url 'placements:student_apply_drive' item.drive.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'placements:student_dashboard' %}">
+                    <button type="submit" class="btn btn-success btn-sm">Apply</button>
+                  </form>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        {% empty %}
+          <div class="text-muted text-center py-4">No ongoing recruitment drives right now.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card card-modern p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0">Recent Applications</h5>
+        <a href="{% url 'placements:student_applications' %}" class="btn btn-outline-primary btn-sm">Tracker</a>
+      </div>
+      <div class="list-group list-group-flush">
+        {% for app in recent_applications %}
+          <div class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-semibold">{{ app.drive.company_name }}</div>
+              <small class="text-muted">{{ app.drive.job_role }} ({{ app.drive.category }})</small>
+            </div>
+            <span class="badge {{ app.status|app_status_badge_class }}">{{ app.status }}</span>
+          </div>
+        {% empty %}
+          <div class="text-muted text-center py-4">You have not applied to any on-campus drives yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load placement_extras %}
+
+{% block title %}Manage Company Drives | College Placement Portal{% endblock %}
+{% block page_title %}Company Drive Management (CRUD){% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'placements:admin_drive_create' %}" class="btn btn-primary btn-sm">
+    <i class="bi bi-plus-lg me-1"></i> Add Company Drive
+  </a>
+{% endblock %}
+
+{% block content %}
+<div class="card card-modern p-3 mb-4">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Status</label>
+      <select name="scope" class="form-select">
+        <option value="all" {% if scope == "all" %}selected{% endif %}>All Drives</option>
+        <option value="ongoing" {% if scope == "ongoing" %}selected{% endif %}>Ongoing Only</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Category</label>
+      <select name="category" class="form-select">
+        <option value="">All Categories</option>
+        {% for val, label in categories %}
+          <option value="{{ val }}" {% if selected_category == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold">Search Company or Role</label>
+      <input type="text" name="q" value="{{ search_q }}" class="form-control" placeholder="Search...">
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-primary w-100">Filter</button>
+      <a href="{% url 'placements:admin_drives_list' %}" class="btn btn-outline-secondary">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="card card-modern p-4">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Company &amp; Role</th>
+          <th>Category</th>
+          <th>Package</th>
+          <th>Min CGPA / Backlogs</th>
+          <th>Branches</th>
+          <th>Deadline / Drive</th>
+          <th>Applicants / Placed</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in drives %}
+          <tr>
+            <td>
+              <a href="{% url 'placements:admin_drive_detail' d.pk %}" class="fw-bold text-decoration-none">
+                {{ d.company_name }}
+              </a>
+              <div class="small text-muted">{{ d.job_role }}</div>
+            </td>
+            <td>
+              <span class="badge {{ d.category|category_badge_class }}">{{ d.category }}</span>
+              {% if not d.is_ongoing %}
+                <span class="badge bg-secondary-subtle text-secondary">Closed</span>
+              {% endif %}
+            </td>
+            <td class="fw-semibold">{{ d.package_lpa }} LPA</td>
+            <td class="small">{{ d.min_cgpa }} CGPA / &le; {{ d.max_backlogs }}</td>
+            <td class="small">{{ d.eligible_branches|join_list }}</td>
+            <td class="small">
+              <div>Apply: {{ d.application_deadline }}</div>
+              <div class="text-muted">Drive: {{ d.drive_date }}</div>
+            </td>
+            <td>
+              <span class="badge bg-primary-subtle text-primary">{{ d.applicant_count }} Applied</span>
+              <span class="badge bg-success-subtle text-success">{{ d.placed_count }} Placed</span>
+            </td>
+            <td class="text-end">
+              <div class="btn-group btn-group-sm">
+                <a href="{% url 'placements:admin_drive_detail' d.pk %}" class="btn btn-outline-secondary" title="View Applicants">
+                  <i class="bi bi-people"></i>
+                </a>
+                <a href="{% url 'placements:admin_drive_update' d.pk %}" class="btn btn-outline-primary" title="Edit">
+                  <i class="bi bi-pencil"></i>
+                </a>
+                <a href="{% url 'placements:admin_drive_delete' d.pk %}" class="btn btn-outline-danger" title="Delete">
+                  <i class="bi bi-trash"></i>
+                </a>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="8" class="text-center text-muted py-4">No company drives found.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}College Management Dashboard | College Placement Portal{% endblock %}
+{% block page_title %}College Management Oversight Dashboard{% endblock %}
+
+{% block topbar_actions %}
+  <span class="badge bg-secondary-subtle text-secondary px-3 py-2">
+    <i class="bi bi-eye me-1"></i> Read-Only Executive View
+  </span>
+{% endblock %}
+
+{% block content %}
+  {% include "shared/analytics_partial.html" %}
+{% endblock %}
+
+{% block extra_js %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="{% static 'js/analytics.js' %}"></script>
+{% endblock %}

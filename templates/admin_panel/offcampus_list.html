@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load placement_extras %}
+
+{% block title %}Off-Campus Management | College Placement Portal{% endblock %}
+{% block page_title %}Off-Campus Placement Records{% endblock %}
+
+{% block content %}
+<div class="card card-modern p-3 mb-4">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Course</label>
+      {{ filter_form.course }}
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Branch</label>
+      {{ filter_form.branch }}
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Section</label>
+      {{ filter_form.section }}
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Status</label>
+      {{ filter_form.status }}
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Username / Roll</label>
+      {{ filter_form.username }}
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-primary w-100">Filter</button>
+      <a href="{% url 'placements:admin_offcampus_list' %}" class="btn btn-outline-secondary">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card card-modern p-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-plus-circle text-primary me-1"></i> Add Off-Campus Record</h5>
+      <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% for field in add_form %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold small" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+              <div class="text-danger small">{{ field.errors|join:", " }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary w-100">Add Off-Campus Record</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card card-modern p-4">
+      <h5 class="fw-bold mb-3">Filtered Off-Campus Records ({{ records|length }})</h5>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Student</th>
+              <th>Company &amp; Role</th>
+              <th>Package</th>
+              <th>Status</th>
+              <th>Offer Letter</th>
+              <th>Quick Update</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rec in records %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ rec.student.roll_no }} &mdash; {{ rec.student.full_name }}</div>
+                  <small class="text-muted">{{ rec.student.course }}/{{ rec.student.branch }}/{{ rec.student.section }}</small>
+                </td>
+                <td>
+                  <div class="fw-semibold">{{ rec.company_name }}</div>
+                  <small class="text-muted">{{ rec.role }} &bull; {{ rec.applied_date }}</small>
+                </td>
+                <td>{{ rec.package_lpa }} LPA</td>
+                <td><span class="badge {{ rec.status|app_status_badge_class }}">{{ rec.status }}</span></td>
+                <td>
+                  {% if rec.offer_letter %}
+                    <a href="{{ rec.offer_letter.url }}" target="_blank" class="btn btn-outline-success btn-sm">View</a>
+                  {% else %}
+                    <span class="text-muted small">&mdash;</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <form method="post" action="{% url 'placements:admin_offcampus_update_status' rec.pk %}" class="d-flex gap-1">
+                    {% csrf_token %}
+                    <select name="status" class="form-select form-select-sm">
+                      {% for val, label in status_choices %}
+                        <option value="{{ val }}" {% if rec.status == val %}selected{% endif %}>{{ label }}</option>
+                      {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Save</button>
+                  </form>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6" class="text-center text-muted py-4">No off-campus records found.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
