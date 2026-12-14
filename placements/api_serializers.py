@@ -13,6 +13,7 @@ from .models import (
     CompanyDrive,
     OffCampusApplication,
     StudentProfile,
+    SupportQuery,
     User,
     validate_numeric_roll_no,
     validate_pdf_file,
@@ -367,3 +368,47 @@ class OffCampusApplicationSerializer(serializers.ModelSerializer):
 
     def get_offer_letter_url(self, obj):
         return _protected_api_file_url(self.context.get("request"), obj.offer_letter)
+
+
+class SupportQuerySerializer(serializers.ModelSerializer):
+    student_roll_no = serializers.CharField(source="student.roll_no", read_only=True)
+    student_name = serializers.CharField(source="student.full_name", read_only=True)
+    student_course = serializers.CharField(source="student.course", read_only=True)
+    student_branch = serializers.CharField(source="student.branch", read_only=True)
+    replied_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SupportQuery
+        fields = (
+            "id",
+            "student",
+            "student_roll_no",
+            "student_name",
+            "student_course",
+            "student_branch",
+            "category",
+            "subject",
+            "question",
+            "status",
+            "admin_reply",
+            "replied_by",
+            "replied_by_name",
+            "replied_at",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "student",
+            "status",
+            "admin_reply",
+            "replied_by",
+            "replied_at",
+            "created_at",
+            "updated_at",
+        )
+
+    def get_replied_by_name(self, obj):
+        if not obj.replied_by:
+            return None
+        return obj.replied_by.get_full_name().strip() or obj.replied_by.username

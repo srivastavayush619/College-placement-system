@@ -27,6 +27,7 @@ from .api_serializers import (
     PasswordChangeAPISerializer,
     StudentProfileSerializer,
     StudentRegisterAPISerializer,
+    SupportQuerySerializer,
     UserSummarySerializer,
 )
 from .models import (
@@ -38,6 +39,7 @@ from .models import (
     CompanyDrive,
     OffCampusApplication,
     StudentProfile,
+    SupportQuery,
 )
 from .services import (
     PlacementPolicyError,
@@ -656,3 +658,47 @@ class ManagementOffCampusListAPIView(generics.ListAPIView):
             OffCampusApplication.objects.select_related("student__user"),
             params,
         )
+
+
+class StudentSupportListCreateAPIView(generics.ListCreateAPIView):
+    permission_classes = [IsStudentRole]
+    serializer_class = SupportQuerySerializer
+
+    def get_queryset(self):
+        student = _get_student_profile_or_403(self.request.user)
+        return SupportQuery.objects.filter(student=student).select_related("student__user", "replied_by")
+
+    def perform_create(self, serializer):
+        student = _get_student_profile_or_403(self.request.user)
+        serializer.save(student=student, status=SupportQuery.Status.OPEN)
+
+
+class AdminSupportListAPIView(generics.ListAPIView):
+    permission_classes = [IsPlacementAdminRole]
+    serializer_class = SupportQuerySerializer
+
+    def get_queryset(self):
+        qs = SupportQuery.objects.select_related("student__user", "replied_by")
+        status_filter = self.request.query_params.get("status", "").strip()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        return qs
+
+
+class AdminSupportReplyAPIView(APIView):
+    permission_classes = [IsPlacementAdminRole]
+
+    def patch(self, request, pk):
+        query = get_object_or_404(SupportQuery, pk=pk)
+        reply_text = (request.data.get("admin_reply") or "").strip()
+        new_status = (request.data.get("status") or SupportQuery.Status.REPLIED).strip()
+        if not reply_text:
+            raise DRFValidationError({"admin_reply": ["Reply message cannot be empty."]})
+        if new_status not in {SupportQuery.Status.REPLIED, SupportQuery.Status.RESOLVED}:
+            new_status = SupportQuery.Status.REPLIED
+        query.admin_reply = reply_text
+        query.status = new_status
+        query.replied_by = request.user
+        query.replied_at = timezone.now()
+        query.save()
+        return Response(SupportQuerySerializer(query, context={"request": request}).data)

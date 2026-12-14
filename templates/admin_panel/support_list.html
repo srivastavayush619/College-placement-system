@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% load placement_extras %}
+
+{% block title %}Student Support Queries | F-HIRE{% endblock %}
+{% block page_title %}Student Support &amp; Help Desk{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'placements:admin_dashboard' %}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i> Dashboard
+  </a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Total Questions</div>
+        <div class="h3 fw-bold mb-0">{{ total_queries }}</div>
+      </div>
+      <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-chat-left-text"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Open (Needs Reply)</div>
+        <div class="h3 fw-bold mb-0">{{ open_queries }}</div>
+      </div>
+      <span class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-hourglass-split"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Replied</div>
+        <div class="h3 fw-bold mb-0">{{ replied_queries }}</div>
+      </div>
+      <span class="kpi-icon bg-info-subtle text-info"><i class="bi bi-reply-all"></i></span>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Resolved</div>
+        <div class="h3 fw-bold mb-0">{{ resolved_queries }}</div>
+      </div>
+      <span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-check-circle"></i></span>
+    </div>
+  </div>
+</div>
+
+<div class="card card-modern p-3 mb-4">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Category</label>
+      <select name="category" class="form-select">
+        <option value="">All Categories</option>
+        {% for val, label in category_choices %}
+          <option value="{{ val }}" {% if selected_category == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Status</label>
+      <select name="status" class="form-select">
+        <option value="">All Statuses</option>
+        {% for val, label in status_choices %}
+          <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold">Search Student, Roll No, or Keyword</label>
+      <input type="text" name="q" value="{{ search_q }}" class="form-control" placeholder="Roll No, Student Name, Subject, or Reply">
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-primary w-100">Filter</button>
+      <a href="{% url 'placements:admin_support_list' %}" class="btn btn-outline-secondary">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="card card-modern p-4">
+  <h5 class="fw-bold mb-3">
+    <i class="bi bi-life-preserver text-primary me-1"></i> All Student Questions &amp; Replies ({{ queries|length }})
+  </h5>
+
+  {% for item in queries %}
+    <div class="border rounded-3 p-3 mb-3 {% if item.status == 'Open' %}border-warning border-2{% endif %}">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+        <div>
+          <a href="{% url 'placements:admin_student_detail' item.student.pk %}" class="fw-bold text-decoration-none">
+            {{ item.student.full_name }}
+          </a>
+          <span class="text-muted small">
+            &bull; Roll No: {{ item.student.roll_no }} &bull; {{ item.student.course }} / {{ item.student.branch }}
+          </span>
+          <div class="mt-1">
+            <span class="badge bg-secondary-subtle text-secondary">{{ item.get_category_display }}</span>
+            <span class="badge {{ item.status|support_status_badge_class }}">{{ item.get_status_display }}</span>
+          </div>
+        </div>
+        <small class="text-muted">Asked {{ item.created_at|date:"M d, Y H:i" }}</small>
+      </div>
+
+      <h6 class="fw-bold mt-2 mb-1">{{ item.subject }}</h6>
+      <p class="mb-3 text-body">{{ item.question|linebreaksbr }}</p>
+
+      {% if item.admin_reply %}
+        <div class="bg-success-subtle border border-success-subtle rounded-3 p-3 mb-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+            <span class="fw-semibold small text-success-emphasis">
+              <i class="bi bi-check2-all me-1"></i> Current Official Reply
+              {% if item.replied_by %}
+                by {{ item.replied_by.get_full_name|default:item.replied_by.username }}
+              {% endif %}
+            </span>
+            {% if item.replied_at %}
+              <small class="text-muted">{{ item.replied_at|date:"M d, Y H:i" }}</small>
+            {% endif %}
+          </div>
+          <div class="small text-body">{{ item.admin_reply|linebreaksbr }}</div>
+        </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'placements:admin_support_reply' item.pk %}" class="bg-body-tertiary rounded-3 p-3">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-7">
+            <label class="form-label small fw-semibold mb-1">
+              {% if item.admin_reply %}Update Reply{% else %}Write Reply to Student{% endif %}
+            </label>
+            <textarea name="admin_reply" rows="2" class="form-control form-control-sm" placeholder="Type your official reply here..." required>{{ item.admin_reply }}</textarea>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Set Status</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="Replied" {% if item.status == "Replied" or item.status == "Open" %}selected{% endif %}>Replied</option>
+              <option value="Resolved" {% if item.status == "Resolved" %}selected{% endif %}>Resolved</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <button type="submit" class="btn btn-primary btn-sm w-100">
+              <i class="bi bi-reply me-1"></i> {% if item.admin_reply %}Update{% else %}Send Reply{% endif %}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  {% empty %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+      No student support questions match the current filters.
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

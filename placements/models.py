@@ -397,3 +397,56 @@ class OffCampusApplication(models.Model):
 
     def __str__(self):
         return f"{self.student.roll_no} - {self.company_name} ({self.status})"
+
+
+class SupportQuery(models.Model):
+    """Student support question and official Placement Admin reply thread."""
+
+    class Category(models.TextChoices):
+        ELIGIBILITY = "Eligibility", "Drive Eligibility / Criteria"
+        PROFILE = "Profile", "Profile / Roll Number / Resume"
+        APPLICATION = "Application", "Application / Interview Status"
+        OFFER = "Offer", "Offer Letter / Policy"
+        TECHNICAL = "Technical", "Technical / Account Issue"
+        OTHER = "Other", "Other"
+
+    class Status(models.TextChoices):
+        OPEN = "Open", "Open (Awaiting Reply)"
+        REPLIED = "Replied", "Replied"
+        RESOLVED = "Resolved", "Resolved"
+
+    student = models.ForeignKey(
+        StudentProfile,
+        on_delete=models.CASCADE,
+        related_name="support_queries",
+    )
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        default=Category.OTHER,
+    )
+    subject = models.CharField(max_length=180)
+    question = models.TextField()
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.OPEN,
+        db_index=True,
+    )
+    admin_reply = models.TextField(blank=True)
+    replied_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="replied_support_queries",
+    )
+    replied_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.student.roll_no} - {self.subject} ({self.status})"

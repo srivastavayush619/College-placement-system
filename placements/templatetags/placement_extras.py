@@ -26,6 +26,15 @@ def app_status_badge_class(status):
 
 
 @register.filter
+def support_status_badge_class(status):
+    return {
+        "Open": "bg-warning text-dark",
+        "Replied": "bg-info text-dark",
+        "Resolved": "bg-success",
+    }.get(status, "bg-secondary")
+
+
+@register.filter
 def eligibility_badge_class(badge):
     return {
         "Eligible": "bg-success",

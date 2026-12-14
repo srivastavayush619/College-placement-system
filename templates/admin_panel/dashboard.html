@@ -77,6 +77,54 @@
     </div>
   {% endif %}
 
+  <div class="card card-modern p-4 mt-4 border-start border-4 border-info">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h5 class="fw-bold mb-0">
+          <i class="bi bi-life-preserver text-info me-2"></i>Student Support Queries ({{ open_support_count }} Open)
+        </h5>
+        <small class="text-muted">Recent questions raised by students awaiting Placement Admin reply.</small>
+      </div>
+      <a href="{% url 'placements:admin_support_list' %}" class="btn btn-outline-primary btn-sm">Open Support Desk</a>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Student</th>
+            <th>Category</th>
+            <th>Subject &amp; Question</th>
+            <th>Asked</th>
+            <th class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for q in open_support_queries %}
+            <tr>
+              <td>
+                <span class="fw-semibold">{{ q.student.full_name }}</span>
+                <div class="small text-muted">Roll No: {{ q.student.roll_no }}</div>
+              </td>
+              <td><span class="badge bg-secondary-subtle text-secondary">{{ q.get_category_display }}</span></td>
+              <td>
+                <div class="fw-semibold">{{ q.subject }}</div>
+                <small class="text-muted">{{ q.question|truncatechars:90 }}</small>
+              </td>
+              <td class="small">{{ q.created_at|date:"M d, Y" }}</td>
+              <td class="text-end">
+                <a href="{% url 'placements:admin_support_list' %}?status=Open" class="btn btn-primary btn-sm">Reply</a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5" class="text-center text-muted py-3">No open support questions right now.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="row g-4 mt-2">
     <div class="col-lg-6">
       <div class="card card-modern p-4 h-100">

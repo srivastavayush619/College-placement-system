@@ -33,6 +33,7 @@ urlpatterns = [
     path("student/offcampus/", views.student_offcampus_view, name="student_offcampus"),
     path("student/offcampus/<int:pk>/edit/", views.student_offcampus_edit_view, name="student_offcampus_edit"),
     path("student/offcampus/<int:pk>/delete/", views.student_offcampus_delete_view, name="student_offcampus_delete"),
+    path("student/support/", views.student_support_view, name="student_support"),
 
     # Placement Department Admin Module
     path("placement-admin/dashboard/", views.admin_dashboard, name="admin_dashboard"),
@@ -55,6 +56,8 @@ urlpatterns = [
     path("placement-admin/applications/<int:pk>/update/", views.admin_application_update_view, name="admin_application_update"),
     path("placement-admin/offcampus/", views.admin_offcampus_list_view, name="admin_offcampus_list"),
     path("placement-admin/offcampus/<int:pk>/status/", views.admin_offcampus_update_status_view, name="admin_offcampus_update_status"),
+    path("placement-admin/support/", views.admin_support_list_view, name="admin_support_list"),
+    path("placement-admin/support/<int:pk>/reply/", views.admin_support_reply_view, name="admin_support_reply"),
 
     # College Management Module (Read-Only Oversight)
     path("management/dashboard/", views.management_dashboard, name="management_dashboard"),

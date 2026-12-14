@@ -3,7 +3,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import Application, CompanyDrive, OffCampusApplication, StudentProfile, User
+from .models import Application, CompanyDrive, OffCampusApplication, StudentProfile, SupportQuery, User
 
 
 @admin.register(User)
@@ -64,3 +64,10 @@ class OffCampusApplicationAdmin(admin.ModelAdmin):
     list_display = ("student", "company_name", "role", "package_lpa", "status", "applied_date")
     list_filter = ("status", "applied_date")
     search_fields = ("student__roll_no", "student__user__username", "company_name")
+
+
+@admin.register(SupportQuery)
+class SupportQueryAdmin(admin.ModelAdmin):
+    list_display = ("student", "category", "subject", "status", "replied_by", "created_at")
+    list_filter = ("status", "category", "created_at")
+    search_fields = ("student__roll_no", "student__user__first_name", "subject", "question", "admin_reply")

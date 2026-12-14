@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% load placement_extras %}
+
+{% block title %}Support &amp; Help Desk | F-HIRE{% endblock %}
+{% block page_title %}Student Support &amp; Help Desk{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Total Questions Asked</div>
+        <div class="h3 fw-bold mb-0">{{ total_queries }}</div>
+      </div>
+      <span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-chat-square-text"></i></span>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Awaiting Admin Reply</div>
+        <div class="h3 fw-bold mb-0">{{ open_queries }}</div>
+      </div>
+      <span class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-hourglass-split"></i></span>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="kpi-card d-flex justify-content-between align-items-center">
+      <div>
+        <div class="text-muted small fw-semibold">Replied / Resolved</div>
+        <div class="h3 fw-bold mb-0">{{ replied_queries }}</div>
+      </div>
+      <span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-check2-circle"></i></span>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card card-modern p-4">
+      <h5 class="fw-bold mb-1">
+        <i class="bi bi-question-circle-fill text-primary me-1"></i> Ask a Question
+      </h5>
+      <p class="text-muted small mb-3">
+        Facing an issue with eligibility, roll number, resume, or applications? Send a question directly to Placement Admins.
+      </p>
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold small" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}
+              <div class="text-danger small">{{ field.errors|join:", " }}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+        <button type="submit" class="btn btn-primary w-100">
+          <i class="bi bi-send me-1"></i> Submit Question
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card card-modern p-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h5 class="fw-bold mb-0">
+          <i class="bi bi-chat-left-dots text-primary me-1"></i> All Questions &amp; Admin Replies ({{ queries|length }})
+        </h5>
+        <form method="get" class="d-flex flex-wrap gap-2">
+          <select name="status" class="form-select form-select-sm" style="width: auto;">
+            <option value="">All Statuses</option>
+            {% for val, label in status_choices %}
+              <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" style="width: 180px;" placeholder="Search questions...">
+          <button type="submit" class="btn btn-outline-primary btn-sm">Filter</button>
+          {% if selected_status or search_q %}
+            <a href="{% url 'placements:student_support' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+          {% endif %}
+        </form>
+      </div>
+
+      {% for item in queries %}
+        <div class="border rounded-3 p-3 mb-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <span class="badge bg-secondary-subtle text-secondary me-1">{{ item.get_category_display }}</span>
+              <span class="badge {{ item.status|support_status_badge_class }}">{{ item.get_status_display }}</span>
+              <h6 class="fw-bold mt-2 mb-1">{{ item.subject }}</h6>
+            </div>
+            <small class="text-muted">Asked {{ item.created_at|date:"M d, Y H:i" }}</small>
+          </div>
+          <p class="mb-3 text-body">{{ item.question|linebreaksbr }}</p>
+
+          {% if item.admin_reply %}
+            <div class="bg-success-subtle border border-success-subtle rounded-3 p-3">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                <span class="fw-semibold small text-success-emphasis">
+                  <i class="bi bi-reply-fill me-1"></i>
+                  Placement Admin Reply
+                  {% if item.replied_by %}
+                    &mdash; {{ item.replied_by.get_full_name|default:item.replied_by.username }}
+                  {% endif %}
+                </span>
+                {% if item.replied_at %}
+                  <small class="text-muted">{{ item.replied_at|date:"M d, Y H:i" }}</small>
+                {% endif %}
+              </div>
+              <div class="small text-body">{{ item.admin_reply|linebreaksbr }}</div>
+            </div>
+          {% else %}
+            <div class="bg-body-tertiary border rounded-3 p-2 px-3 small text-muted">
+              <i class="bi bi-clock me-1"></i> Waiting for a Placement Admin reply. You will see the response here once answered.
+            </div>
+          {% endif %}
+        </div>
+      {% empty %}
+        <div class="text-center text-muted py-5">
+          <i class="bi bi-chat-square-dots fs-2 d-block mb-2"></i>
+          No support questions found. Use the form on the left to ask your first question!
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

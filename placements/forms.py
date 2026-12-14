@@ -19,6 +19,7 @@ from .models import (
     CompanyDrive,
     OffCampusApplication,
     StudentProfile,
+    SupportQuery,
     User,
     validate_alphanumeric_username,
     validate_numeric_roll_no,
@@ -641,3 +642,61 @@ class OffCampusFilterForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         _apply_bootstrap_classes(self)
+
+
+class StudentSupportQueryForm(forms.ModelForm):
+    """Form allowing a student to submit a placement support question."""
+
+    class Meta:
+        model = SupportQuery
+        fields = ("category", "subject", "question")
+        widgets = {
+            "subject": forms.TextInput(
+                attrs={"placeholder": "e.g. Need help with drive eligibility or CGPA correction"}
+            ),
+            "question": forms.Textarea(
+                attrs={
+                    "rows": 4,
+                    "placeholder": "Describe your issue or question clearly so Placement Admins can help...",
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(self)
+
+    def clean_subject(self):
+        subject = (self.cleaned_data.get("subject") or "").strip()
+        if not subject:
+            raise forms.ValidationError("Please enter a short subject for your question.")
+        return subject
+
+    def clean_question(self):
+        question = (self.cleaned_data.get("question") or "").strip()
+        if not question:
+            raise forms.ValidationError("Please describe your question or issue.")
+        return question
+
+
+class AdminSupportReplyForm(forms.ModelForm):
+    """Form allowing Placement Admins to reply to and resolve a student support question."""
+
+    class Meta:
+        model = SupportQuery
+        fields = ("status", "admin_reply")
+        widgets = {
+            "admin_reply": forms.Textarea(
+                attrs={"rows": 3, "placeholder": "Write your official reply for the student..."}
+            )
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(self)
+
+    def clean_admin_reply(self):
+        reply = (self.cleaned_data.get("admin_reply") or "").strip()
+        if not reply:
+            raise forms.ValidationError("Please enter a reply message before submitting.")
+        return reply

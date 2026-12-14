@@ -70,6 +70,10 @@
                href="{% url 'placements:student_profile' %}">
               <i class="bi bi-person-badge"></i> My Profile & Resume
             </a>
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'student_support' %}active{% endif %}"
+               href="{% url 'placements:student_support' %}">
+              <i class="bi bi-chat-dots"></i> Support & Help Desk
+            </a>
 
           {% elif user.is_placement_admin %}
             <div class="sidebar-section-label">Placement Admin</div>
@@ -96,6 +100,10 @@
             <a class="sidebar-link {% if 'admin_offcampus' in request.resolver_match.url_name %}active{% endif %}"
                href="{% url 'placements:admin_offcampus_list' %}">
               <i class="bi bi-globe2"></i> Off-Campus Records
+            </a>
+            <a class="sidebar-link {% if 'admin_support' in request.resolver_match.url_name %}active{% endif %}"
+               href="{% url 'placements:admin_support_list' %}">
+              <i class="bi bi-life-preserver"></i> Support Queries
             </a>
             {% if user.can_approve_admins %}
               <a class="sidebar-link {% if 'admin_approvals' in request.resolver_match.url_name %}active{% endif %}"

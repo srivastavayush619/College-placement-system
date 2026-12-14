@@ -26,6 +26,7 @@ from .forms import (
     AdminRegistrationForm,
     AdminStudentCreateForm,
     AdminStudentUpdateForm,
+    AdminSupportReplyForm,
     ApplicationStatusUpdateForm,
     CompanyDriveForm,
     OffCampusAdminForm,
@@ -35,6 +36,7 @@ from .forms import (
     StudentFilterForm,
     StudentProfileUpdateForm,
     StudentRegistrationForm,
+    StudentSupportQueryForm,
     StyledAuthenticationForm,
     StyledPasswordChangeForm,
     UserProfileUpdateForm,
@@ -46,6 +48,7 @@ from .models import (
     CompanyDrive,
     OffCampusApplication,
     StudentProfile,
+    SupportQuery,
     User,
 )
 from .services import (
@@ -585,6 +588,53 @@ def student_offcampus_delete_view(request, pk):
     return redirect("placements:student_offcampus")
 
 
+@role_required(User.Role.STUDENT)
+def student_support_view(request):
+    student = _get_student_profile_or_403(request.user)
+    form = StudentSupportQueryForm(request.POST or None)
+    if request.method == "POST":
+        if form.is_valid():
+            query = form.save(commit=False)
+            query.student = student
+            query.status = SupportQuery.Status.OPEN
+            query.save()
+            messages.success(
+                request,
+                "Your question has been submitted to the Placement Support Desk.",
+            )
+            return redirect("placements:student_support")
+        messages.error(request, "Please fix the errors in your question before submitting.")
+
+    selected_status = request.GET.get("status", "").strip()
+    search_q = request.GET.get("q", "").strip()
+    queries_qs = SupportQuery.objects.filter(student=student).select_related("replied_by")
+    if selected_status in {c[0] for c in SupportQuery.Status.choices}:
+        queries_qs = queries_qs.filter(status=selected_status)
+    if search_q:
+        queries_qs = queries_qs.filter(
+            Q(subject__icontains=search_q)
+            | Q(question__icontains=search_q)
+            | Q(admin_reply__icontains=search_q)
+        )
+
+    all_student_queries = SupportQuery.objects.filter(student=student)
+    return render(
+        request,
+        "student/support.html",
+        {
+            "student": student,
+            "form": form,
+            "queries": queries_qs,
+            "total_queries": all_student_queries.count(),
+            "open_queries": all_student_queries.filter(status=SupportQuery.Status.OPEN).count(),
+            "replied_queries": all_student_queries.exclude(status=SupportQuery.Status.OPEN).count(),
+            "selected_status": selected_status,
+            "search_q": search_q,
+            "status_choices": SupportQuery.Status.choices,
+        },
+    )
+
+
 # ---------------------------------------------------------------------------
 # Placement Department Admin Module Views
 # ---------------------------------------------------------------------------
@@ -609,6 +659,10 @@ def admin_dashboard(request):
         if request.user.can_approve_admins
         else User.objects.none()
     )
+    open_support_queries = SupportQuery.objects.filter(
+        status=SupportQuery.Status.OPEN
+    ).select_related("student__user")[:5]
+    open_support_count = SupportQuery.objects.filter(status=SupportQuery.Status.OPEN).count()
 
     return render(
         request,
@@ -621,6 +675,8 @@ def admin_dashboard(request):
             "recent_drives": recent_drives,
             "recent_applications": recent_applications,
             "pending_admins": pending_admins,
+            "open_support_queries": open_support_queries,
+            "open_support_count": open_support_count,
         },
     )
 
@@ -1074,6 +1130,72 @@ def admin_offcampus_update_status_view(request, pk):
     else:
         messages.error(request, "Invalid status selected.")
     return redirect("placements:admin_offcampus_list")
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_support_list_view(request):
+    selected_status = request.GET.get("status", "").strip()
+    selected_category = request.GET.get("category", "").strip()
+    search_q = request.GET.get("q", "").strip()
+
+    queries_qs = SupportQuery.objects.select_related(
+        "student__user", "replied_by"
+    )
+    if selected_status in {c[0] for c in SupportQuery.Status.choices}:
+        queries_qs = queries_qs.filter(status=selected_status)
+    if selected_category in {c[0] for c in SupportQuery.Category.choices}:
+        queries_qs = queries_qs.filter(category=selected_category)
+    if search_q:
+        queries_qs = queries_qs.filter(
+            Q(student__roll_no__icontains=search_q)
+            | Q(student__user__first_name__icontains=search_q)
+            | Q(student__user__last_name__icontains=search_q)
+            | Q(subject__icontains=search_q)
+            | Q(question__icontains=search_q)
+            | Q(admin_reply__icontains=search_q)
+        )
+
+    all_queries = SupportQuery.objects.all()
+    return render(
+        request,
+        "admin_panel/support_list.html",
+        {
+            "queries": queries_qs,
+            "total_queries": all_queries.count(),
+            "open_queries": all_queries.filter(status=SupportQuery.Status.OPEN).count(),
+            "replied_queries": all_queries.filter(status=SupportQuery.Status.REPLIED).count(),
+            "resolved_queries": all_queries.filter(status=SupportQuery.Status.RESOLVED).count(),
+            "selected_status": selected_status,
+            "selected_category": selected_category,
+            "search_q": search_q,
+            "status_choices": SupportQuery.Status.choices,
+            "category_choices": SupportQuery.Category.choices,
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+@require_POST
+def admin_support_reply_view(request, pk):
+    query = get_object_or_404(SupportQuery, pk=pk)
+    form = AdminSupportReplyForm(request.POST, instance=query)
+    if form.is_valid():
+        updated = form.save(commit=False)
+        if updated.status == SupportQuery.Status.OPEN:
+            updated.status = SupportQuery.Status.REPLIED
+        updated.replied_by = request.user
+        updated.replied_at = timezone.now()
+        updated.save()
+        messages.success(
+            request,
+            f"Reply sent to {query.student.full_name} (Roll No: {query.student.roll_no}).",
+        )
+    else:
+        err_text = "; ".join(
+            msg for errs in form.errors.values() for msg in errs
+        ) or "Please provide a valid reply."
+        messages.error(request, err_text)
+    return redirect(_safe_next_url(request, "placements:admin_support_list"))
 
 
 # ---------------------------------------------------------------------------

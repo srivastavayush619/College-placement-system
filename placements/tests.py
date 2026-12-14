@@ -17,6 +17,7 @@ from .models import (
     CompanyDrive,
     OffCampusApplication,
     StudentProfile,
+    SupportQuery,
     User,
     validate_pdf_file,
 )
@@ -931,3 +932,54 @@ class RollNoAdminApprovalAndSingleSessionTests(PlacementSystemTestBase):
         self.client.login(username="21010101", password="Password@123")
         stu_resp = self.client.get(reverse("placements:account_profile"))
         self.assertRedirects(stu_resp, reverse("placements:student_profile"))
+
+    def test_student_support_question_and_admin_reply_flow(self):
+        # Student asks a support question
+        self.client.login(username="21010101", password="Password@123")
+        ask_resp = self.client.post(
+            reverse("placements:student_support"),
+            {
+                "category": SupportQuery.Category.ELIGIBILITY,
+                "subject": "Dream Drive CGPA Query",
+                "question": "My updated 8.9 CGPA is not reflected yet.",
+            },
+        )
+        self.assertRedirects(ask_resp, reverse("placements:student_support"))
+        query = SupportQuery.objects.get(subject="Dream Drive CGPA Query")
+        self.assertEqual(query.status, SupportQuery.Status.OPEN)
+
+        # Student sees the question on their support page while awaiting reply
+        stu_page = self.client.get(reverse("placements:student_support"))
+        self.assertEqual(stu_page.status_code, 200)
+        self.assertContains(stu_page, "My updated 8.9 CGPA is not reflected yet.")
+        self.client.logout()
+
+        # Admin sees the question in dashboard & Support Queries page and replies
+        self.client.login(username="admin_user", password="Password@123")
+        adm_dash = self.client.get(reverse("placements:admin_dashboard"))
+        self.assertContains(adm_dash, "Dream Drive CGPA Query")
+
+        adm_support = self.client.get(reverse("placements:admin_support_list"))
+        self.assertEqual(adm_support.status_code, 200)
+        self.assertContains(adm_support, "My updated 8.9 CGPA is not reflected yet.")
+
+        reply_resp = self.client.post(
+            reverse("placements:admin_support_reply", args=[query.pk]),
+            {
+                "status": SupportQuery.Status.REPLIED,
+                "admin_reply": "We have verified your marksheet and updated CGPA.",
+            },
+        )
+        self.assertRedirects(reply_resp, reverse("placements:admin_support_list"))
+        query.refresh_from_db()
+        self.assertEqual(query.status, SupportQuery.Status.REPLIED)
+        self.assertEqual(query.replied_by, self.admin_user)
+
+        # Reply appears in both Admin Support section and Student Support section
+        adm_after = self.client.get(reverse("placements:admin_support_list"))
+        self.assertContains(adm_after, "We have verified your marksheet and updated CGPA.")
+        self.client.logout()
+
+        self.client.login(username="21010101", password="Password@123")
+        stu_after = self.client.get(reverse("placements:student_support"))
+        self.assertContains(stu_after, "We have verified your marksheet and updated CGPA.")

@@ -24,6 +24,7 @@ urlpatterns = [
     path("student/applications/", api_views.StudentApplicationsListAPIView.as_view(), name="api_student_applications"),
     path("student/offcampus/", api_views.StudentOffCampusListCreateAPIView.as_view(), name="api_student_offcampus"),
     path("student/offcampus/<int:pk>/", api_views.StudentOffCampusDetailAPIView.as_view(), name="api_student_offcampus_detail"),
+    path("student/support/", api_views.StudentSupportListCreateAPIView.as_view(), name="api_student_support"),
 
     # Placement Admin API
     path("admin/analytics/", api_views.AnalyticsAPIView.as_view(), name="api_admin_analytics"),
@@ -36,6 +37,8 @@ urlpatterns = [
     path("admin/applications/<int:pk>/", api_views.AdminApplicationUpdateAPIView.as_view(), name="api_admin_application_update"),
     path("admin/offcampus/", api_views.AdminOffCampusListCreateAPIView.as_view(), name="api_admin_offcampus"),
     path("admin/offcampus/<int:pk>/", api_views.AdminOffCampusDetailAPIView.as_view(), name="api_admin_offcampus_detail"),
+    path("admin/support/", api_views.AdminSupportListAPIView.as_view(), name="api_admin_support"),
+    path("admin/support/<int:pk>/reply/", api_views.AdminSupportReplyAPIView.as_view(), name="api_admin_support_reply"),
 
     # College Management API (Read-Only)
     path("management/analytics/", api_views.AnalyticsAPIView.as_view(), name="api_management_analytics"),
