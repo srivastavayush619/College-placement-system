@@ -34,10 +34,51 @@ class UserSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "username", "email", "first_name", "last_name", "full_name", "role", "role_display")
+        fields = (
+            "id",
+            "username",
+            "email",
+            "first_name",
+            "last_name",
+            "full_name",
+            "role",
+            "role_display",
+            "staff_id",
+            "mobile_number",
+            "is_main_admin",
+        )
+        read_only_fields = ("id", "username", "role", "role_display", "is_main_admin")
 
     def get_full_name(self, obj):
         return obj.get_full_name().strip() or obj.username
+
+    def validate_email(self, value):
+        email = value.strip().lower()
+        qs = User.objects.filter(email__iexact=email)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("This email address is already in use.")
+        return email
+
+    def validate_staff_id(self, value):
+        staff_id = (value or "").strip().upper()
+        if not staff_id:
+            return None
+        qs = User.objects.filter(staff_id__iexact=staff_id)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("This Staff ID is already registered with another account.")
+        return staff_id
+
+    def validate_mobile_number(self, value):
+        import re
+
+        mobile = (value or "").strip()
+        if mobile and not re.match(r"^\+?\d{7,15}$", mobile):
+            raise serializers.ValidationError("Enter a valid mobile number (7 to 15 digits).")
+        return mobile
 
 
 class StudentProfileSerializer(serializers.ModelSerializer):

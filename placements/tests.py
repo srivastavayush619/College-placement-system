@@ -862,3 +862,72 @@ class RollNoAdminApprovalAndSingleSessionTests(PlacementSystemTestBase):
             kicked,
             "You have been logged out because your account was signed in on another device.",
         )
+
+    def test_account_profile_section_for_placement_admin_approved_admin_and_dean(self):
+        # Create and approve a secondary admin account
+        approved_admin = User.objects.create_user(
+            username="admin_sub",
+            email="adminsub@college.edu",
+            password="Password@123",
+            first_name="Sub",
+            last_name="Admin",
+            role=User.Role.PLACEMENT_ADMIN,
+            staff_id="STAFF801",
+            mobile_number="9876543200",
+            is_approved=True,
+        )
+
+        # Verify Main Placement Admin, Approved Admin, and College Management (Dean)
+        for account, dash_name, new_staff_id in [
+            (self.admin_user, "placements:admin_dashboard", "STAFF001A"),
+            (approved_admin, "placements:admin_dashboard", "STAFF802"),
+            (self.mgmt_user, "placements:management_dashboard", "DEAN001"),
+        ]:
+            self.client.login(username=account.username, password="Password@123")
+            dash = self.client.get(reverse(dash_name))
+            self.assertEqual(dash.status_code, 200)
+            self.assertContains(dash, reverse("placements:account_profile"))
+
+            profile_page = self.client.get(reverse("placements:account_profile"))
+            self.assertEqual(profile_page.status_code, 200)
+            self.assertContains(profile_page, f"@{account.username}")
+
+            expected_first = f"{account.first_name or account.username}Updated"
+            upd = self.client.post(
+                reverse("placements:account_profile"),
+                {
+                    "first_name": expected_first,
+                    "last_name": account.last_name or "Official",
+                    "email": f"updated_{account.username}@college.edu",
+                    "staff_id": new_staff_id,
+                    "mobile_number": "9988776655",
+                },
+            )
+            self.assertRedirects(upd, reverse("placements:account_profile"))
+            account.refresh_from_db()
+            self.assertEqual(account.first_name, expected_first)
+            self.assertEqual(account.email, f"updated_{account.username}@college.edu")
+            self.assertEqual(account.staff_id, new_staff_id)
+            self.assertEqual(account.mobile_number, "9988776655")
+            self.client.logout()
+
+        # Duplicate staff_id is blocked
+        self.client.login(username=approved_admin.username, password="Password@123")
+        dup_resp = self.client.post(
+            reverse("placements:account_profile"),
+            {
+                "first_name": "Sub",
+                "last_name": "Admin",
+                "email": "updated_admin_sub@college.edu",
+                "staff_id": "DEAN001",
+                "mobile_number": "9988776655",
+            },
+        )
+        self.assertEqual(dup_resp.status_code, 200)
+        self.assertContains(dup_resp, "This Staff ID is already registered with another account.")
+        self.client.logout()
+
+        # Student accessing /account/profile/ redirects cleanly to student_profile
+        self.client.login(username="21010101", password="Password@123")
+        stu_resp = self.client.get(reverse("placements:account_profile"))
+        self.assertRedirects(stu_resp, reverse("placements:student_profile"))

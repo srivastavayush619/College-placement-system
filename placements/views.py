@@ -31,6 +31,7 @@ from .forms import (
     OffCampusAdminForm,
     OffCampusFilterForm,
     OffCampusStudentForm,
+    StaffAccountProfileUpdateForm,
     StudentFilterForm,
     StudentProfileUpdateForm,
     StudentRegistrationForm,
@@ -213,6 +214,27 @@ def password_change_view(request):
         messages.error(request, "Could not update password. Please check the form errors.")
 
     return render(request, "auth/password_change.html", {"form": form})
+
+
+@login_required
+def account_profile_view(request):
+    """Profile management view for Placement Admins, approved Admins, and College Management."""
+    if request.user.is_student:
+        return redirect("placements:student_profile")
+
+    form = StaffAccountProfileUpdateForm(request.POST or None, instance=request.user)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Profile updated successfully.")
+            return redirect("placements:account_profile")
+        messages.error(request, "Please fix the profile errors below.")
+
+    return render(
+        request,
+        "shared/account_profile.html",
+        {"form": form, "account_user": request.user},
+    )
 
 
 @login_required

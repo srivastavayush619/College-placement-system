@@ -263,6 +263,71 @@ class UserProfileUpdateForm(forms.ModelForm):
         return email
 
 
+class StaffAccountProfileUpdateForm(forms.ModelForm):
+    """Profile management form for Placement Admins, approved Admins, and College Management."""
+
+    first_name = forms.CharField(max_length=150, required=True)
+    last_name = forms.CharField(max_length=150, required=True)
+    email = forms.EmailField(required=True)
+    staff_id = forms.CharField(
+        max_length=30,
+        required=False,
+        label="Staff ID",
+        widget=forms.TextInput(attrs={"placeholder": "e.g. STAFF104"}),
+    )
+    mobile_number = forms.CharField(
+        max_length=20,
+        required=False,
+        label="Mobile Number",
+        widget=forms.TextInput(attrs={"placeholder": "e.g. 9876543210"}),
+    )
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "email", "staff_id", "mobile_number")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(self)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        qs = User.objects.filter(email__iexact=email)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("This email address is already in use.")
+        return email
+
+    def clean_staff_id(self):
+        staff_id = (self.cleaned_data.get("staff_id") or "").strip().upper()
+        if not staff_id:
+            return None
+        qs = User.objects.filter(staff_id__iexact=staff_id)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("This Staff ID is already registered with another account.")
+        return staff_id
+
+    def clean_mobile_number(self):
+        mobile = (self.cleaned_data.get("mobile_number") or "").strip()
+        if mobile:
+            validate_mobile(mobile)
+        return mobile
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.first_name = self.cleaned_data["first_name"].strip()
+        user.last_name = self.cleaned_data["last_name"].strip()
+        user.email = self.cleaned_data["email"].strip().lower()
+        user.staff_id = self.cleaned_data.get("staff_id")
+        user.mobile_number = self.cleaned_data.get("mobile_number", "")
+        if commit:
+            user.save()
+        return user
+
+
 class StudentProfileUpdateForm(forms.ModelForm):
     section = forms.ChoiceField(choices=SECTION_CHOICES)
     roll_no = forms.CharField(

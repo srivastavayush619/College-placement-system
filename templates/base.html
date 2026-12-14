@@ -129,6 +129,12 @@
           {% endif %}
 
           <div class="sidebar-section-label mt-2">Governance & Account</div>
+          {% if not user.is_student %}
+            <a class="sidebar-link {% if request.resolver_match.url_name == 'account_profile' %}active{% endif %}"
+               href="{% url 'placements:account_profile' %}">
+              <i class="bi bi-person-badge"></i> My Profile
+            </a>
+          {% endif %}
           <a class="sidebar-link {% if request.resolver_match.url_name == 'policy' %}active{% endif %}"
              href="{% url 'placements:policy' %}">
             <i class="bi bi-journal-text"></i> Placement Policy
@@ -142,7 +148,9 @@
 
       {% if user.is_authenticated %}
       <div class="sidebar-footer">
-        <div class="d-flex align-items-center justify-content-between mb-2 px-1">
+        <a href="{% if user.is_student %}{% url 'placements:student_profile' %}{% else %}{% url 'placements:account_profile' %}{% endif %}"
+           class="d-flex align-items-center justify-content-between mb-2 px-1 text-decoration-none"
+           title="Manage Profile">
           <div class="text-truncate">
             <div class="small fw-semibold text-white text-truncate">{{ user.get_full_name|default:user.username }}</div>
             {% if user.is_student %}
@@ -155,7 +163,8 @@
               </div>
             {% endif %}
           </div>
-        </div>
+          <i class="bi bi-chevron-right text-secondary small ms-2"></i>
+        </a>
         <form method="post" action="{% url 'placements:logout' %}">
           {% csrf_token %}
           <button type="submit" class="btn btn-outline-light btn-sm w-100">

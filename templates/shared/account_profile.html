@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}My Profile | F-HIRE{% endblock %}
+{% block page_title %}Account Profile &amp; Settings{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url account_user.get_dashboard_url_name %}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i> Back to Dashboard
+  </a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card card-modern p-4">
+      <div class="text-center mb-3">
+        <div class="kpi-icon bg-primary-subtle text-primary mx-auto mb-2" style="width:64px;height:64px;font-size:1.75rem;">
+          <i class="bi bi-person-badge-fill"></i>
+        </div>
+        <h5 class="fw-bold mb-0">{{ account_user.get_full_name|default:account_user.username }}</h5>
+        <small class="text-muted d-block mb-2">@{{ account_user.username }}</small>
+        {% if account_user.can_approve_admins %}
+          <span class="badge bg-primary">Main Placement Admin</span>
+        {% elif account_user.is_placement_admin %}
+          <span class="badge bg-success">Approved Placement Admin</span>
+        {% else %}
+          <span class="badge bg-info text-dark">{{ account_user.get_role_display }}</span>
+        {% endif %}
+      </div>
+
+      <ul class="list-group list-group-flush small mb-3">
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Role</span>
+          <span class="fw-semibold">{{ account_user.get_role_display }}</span>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Staff ID</span>
+          <span class="fw-semibold">{{ account_user.staff_id|default:"Not set" }}</span>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Email</span>
+          <span class="fw-semibold text-truncate ms-2" style="max-width: 190px;">{{ account_user.email|default:"Not set" }}</span>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Mobile</span>
+          <span class="fw-semibold">{{ account_user.mobile_number|default:"Not set" }}</span>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Account Status</span>
+          <span class="badge bg-success-subtle text-success">Active</span>
+        </li>
+        <li class="list-group-item px-0 d-flex justify-content-between">
+          <span class="text-muted">Joined</span>
+          <span class="fw-semibold">{{ account_user.date_joined|date:"M d, Y" }}</span>
+        </li>
+      </ul>
+
+      <a href="{% url 'placements:password_change' %}" class="btn btn-outline-primary btn-sm w-100">
+        <i class="bi bi-key me-1"></i> Change Password
+      </a>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card card-modern p-4">
+      <h5 class="fw-bold mb-1">Update Account Details</h5>
+      <p class="text-muted small mb-3">Keep your official name, contact information, and staff details up to date.</p>
+
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger small">{{ form.non_field_errors|join:", " }}</div>
+        {% endif %}
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Login Username</label>
+            <input type="text" class="form-control" value="@{{ account_user.username }}" disabled readonly>
+            <div class="form-text">Your login username cannot be changed.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Role / Access Level</label>
+            <input type="text" class="form-control"
+                   value="{% if account_user.can_approve_admins %}Main Placement Admin{% else %}{{ account_user.get_role_display }}{% endif %}"
+                   disabled readonly>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">First Name</label>
+            {{ form.first_name }}
+            <div class="text-danger small">{{ form.first_name.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Last Name</label>
+            {{ form.last_name }}
+            <div class="text-danger small">{{ form.last_name.errors|join:", " }}</div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Email Address</label>
+            {{ form.email }}
+            <div class="text-danger small">{{ form.email.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Staff ID</label>
+            {{ form.staff_id }}
+            <div class="text-danger small">{{ form.staff_id.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Mobile Number</label>
+            {{ form.mobile_number }}
+            <div class="text-danger small">{{ form.mobile_number.errors|join:", " }}</div>
+          </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-save me-1"></i> Save Profile Changes
+          </button>
+          <a href="{% url account_user.get_dashboard_url_name %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
