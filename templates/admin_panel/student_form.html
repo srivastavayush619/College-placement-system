@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_edit %}Edit Student{% else %}Create Student{% endif %} | F-HIRE{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Student: {{ student.full_name }}{% else %}Register New Student{% endif %}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'placements:admin_students_list' %}" class="btn btn-outline-secondary btn-sm">Back to Students</a>
+{% endblock %}
+
+{% block content %}
+<div class="card card-modern p-4">
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    <div class="row g-3">
+      {% for field in form %}
+        <div class="col-md-{% if field.name == 'resume' or field.name == 'new_password' %}12{% else %}4{% endif %}">
+          <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}
+            <div class="form-text small">{{ field.help_text|safe }}</div>
+          {% endif %}
+          {% if field.errors %}
+            <div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if form.non_field_errors %}
+      <div class="alert alert-danger mt-3 small">{{ form.non_field_errors|join:", " }}</div>
+    {% endif %}
+
+    <div class="mt-4 d-flex gap-2">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-check-lg me-1"></i> {% if is_edit %}Save Student Changes{% else %}Create Student Account{% endif %}
+      </button>
+      <a href="{% url 'placements:admin_students_list' %}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

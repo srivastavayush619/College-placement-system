@@ -8,13 +8,13 @@ from .models import Application, CompanyDrive, OffCampusApplication, StudentProf
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    list_display = ("username", "email", "first_name", "last_name", "role", "is_staff")
-    list_filter = ("role", "is_staff", "is_superuser", "is_active")
+    list_display = ("username", "email", "first_name", "last_name", "role", "staff_id", "is_approved", "is_main_admin", "is_staff")
+    list_filter = ("role", "is_approved", "is_main_admin", "is_staff", "is_superuser", "is_active")
     fieldsets = BaseUserAdmin.fieldsets + (
-        ("Placement Role", {"fields": ("role",)}),
+        ("Placement Role & Approval", {"fields": ("role", "staff_id", "mobile_number", "is_approved", "is_main_admin")}),
     )
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
-        ("Placement Role", {"fields": ("role",)}),
+        ("Placement Role & Approval", {"fields": ("role", "staff_id", "mobile_number", "is_approved", "is_main_admin")}),
     )
 
 

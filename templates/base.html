@@ -97,6 +97,12 @@
                href="{% url 'placements:admin_offcampus_list' %}">
               <i class="bi bi-globe2"></i> Off-Campus Records
             </a>
+            {% if user.can_approve_admins %}
+              <a class="sidebar-link {% if 'admin_approvals' in request.resolver_match.url_name %}active{% endif %}"
+                 href="{% url 'placements:admin_approvals_list' %}">
+                <i class="bi bi-person-check"></i> Admin Approvals
+              </a>
+            {% endif %}
 
           {% elif user.is_management %}
             <div class="sidebar-section-label">College Management</div>
@@ -139,7 +145,15 @@
         <div class="d-flex align-items-center justify-content-between mb-2 px-1">
           <div class="text-truncate">
             <div class="small fw-semibold text-white text-truncate">{{ user.get_full_name|default:user.username }}</div>
-            <div class="text-secondary" style="font-size: 0.75rem;">@{{ user.username }}</div>
+            {% if user.is_student %}
+              <div class="text-secondary" style="font-size: 0.75rem;">
+                Roll No: {{ user.student_profile.roll_no|default:user.username }}
+              </div>
+            {% else %}
+              <div class="text-secondary" style="font-size: 0.75rem;">
+                @{{ user.username }}{% if user.can_approve_admins %} &bull; Main Admin{% endif %}
+              </div>
+            {% endif %}
           </div>
         </div>
         <form method="post" action="{% url 'placements:logout' %}">

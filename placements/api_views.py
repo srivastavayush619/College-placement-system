@@ -89,8 +89,14 @@ class LoginAPIView(APIView):
         if user is None or not user.is_active:
             cache.set(rl_key, failures + 1, timeout=300)
             return Response(
-                {"detail": "Invalid username or password."},
+                {"detail": "Invalid roll number / username or password."},
                 status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        if user.is_placement_admin and not (user.is_approved or user.is_main_admin or user.is_superuser):
+            return Response(
+                {"detail": "Your admin account is pending approval from the Main Placement Admin."},
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         cache.delete(rl_key)

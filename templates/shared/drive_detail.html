@@ -166,7 +166,7 @@
               <td class="fw-semibold">{{ app.student.roll_no }}</td>
               <td>
                 {{ app.student.full_name }}
-                <div class="small text-muted">@{{ app.student.user.username }}</div>
+                <div class="small text-muted">{{ app.student.user.email }}</div>
               </td>
               <td>{{ app.student.course }} / {{ app.student.branch }} ({{ app.student.section }})</td>
               <td>{{ app.student.cgpa }}</td>

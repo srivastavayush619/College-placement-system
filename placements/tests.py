@@ -7,7 +7,7 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -37,25 +37,30 @@ class PlacementSystemTestBase(TestCase):
             email="admin@college.edu",
             password="Password@123",
             role=User.Role.PLACEMENT_ADMIN,
+            staff_id="STAFF100",
+            is_approved=True,
+            is_main_admin=True,
         )
         self.mgmt_user = User.objects.create_user(
             username="mgmt_user",
             email="mgmt@college.edu",
             password="Password@123",
             role=User.Role.MANAGEMENT,
+            is_approved=True,
         )
 
         self.student_user = User.objects.create_user(
-            username="stu_cse",
+            username="21010101",
             first_name="Kiran",
             last_name="Kumar",
             email="kiran@student.edu",
             password="Password@123",
             role=User.Role.STUDENT,
+            is_approved=True,
         )
         self.student = StudentProfile.objects.create(
             user=self.student_user,
-            roll_no="21CSE101",
+            roll_no="21010101",
             course="B.Tech",
             branch="CSE",
             section="A",
@@ -229,7 +234,7 @@ class PlacementPolicyRulesTests(PlacementSystemTestBase):
 class RBACAndWorkflowTests(PlacementSystemTestBase):
     def test_role_based_dashboard_redirection_and_access_restrictions(self):
         # Student login -> student dashboard
-        self.client.login(username="stu_cse", password="Password@123")
+        self.client.login(username="21010101", password="Password@123")
         resp = self.client.get(reverse("placements:dashboard_redirect"))
         self.assertRedirects(resp, reverse("placements:student_dashboard"))
 
@@ -264,13 +269,12 @@ class RBACAndWorkflowTests(PlacementSystemTestBase):
         resp = self.client.post(
             reverse("placements:register"),
             {
-                "username": "new_student",
                 "first_name": "Meera",
                 "last_name": "Joshi",
                 "email": "meera@student.edu",
                 "password1": "ComplexPass@2026",
                 "password2": "ComplexPass@2026",
-                "roll_no": "21IT099",
+                "roll_no": "21010099",
                 "course": "B.Tech",
                 "branch": "IT",
                 "section": "B",
@@ -281,9 +285,9 @@ class RBACAndWorkflowTests(PlacementSystemTestBase):
             },
         )
         self.assertRedirects(resp, reverse("placements:student_dashboard"))
-        created_user = User.objects.get(username="new_student")
+        created_user = User.objects.get(username="21010099")
         self.assertEqual(created_user.role, User.Role.STUDENT)
-        self.assertEqual(created_user.student_profile.roll_no, "21IT099")
+        self.assertEqual(created_user.student_profile.roll_no, "21010099")
         self.assertTrue(bool(created_user.student_profile.resume))
 
     def test_admin_update_application_and_csv_export(self):
@@ -319,7 +323,7 @@ class RBACAndWorkflowTests(PlacementSystemTestBase):
         self.assertEqual(csv_resp.status_code, 200)
         self.assertIn("text/csv", csv_resp["Content-Type"])
         csv_body = csv_resp.content.decode("utf-8-sig")
-        self.assertIn("21CSE101", csv_body)
+        self.assertIn("21010101", csv_body)
         self.assertIn("DreamSoft", csv_body)
 
     def test_offcampus_and_analytics_aggregation(self):
@@ -357,7 +361,7 @@ class CampusMultiBranchAndSecurityTests(PlacementSystemTestBase):
 
     def test_other_campus_courses_and_branches_placement_flow(self):
         mba_user = User.objects.create_user(
-            username="stu_mba_fin",
+            username="24010011",
             first_name="Ritu",
             last_name="Sinha",
             email="ritu@student.edu",
@@ -366,7 +370,7 @@ class CampusMultiBranchAndSecurityTests(PlacementSystemTestBase):
         )
         mba_student = StudentProfile.objects.create(
             user=mba_user,
-            roll_no="24MBA011",
+            roll_no="24010011",
             course="MBA",
             branch="FIN",
             section="A",
@@ -416,14 +420,14 @@ class CampusMultiBranchAndSecurityTests(PlacementSystemTestBase):
             media_url = self.student.resume.url
 
             other_user = User.objects.create_user(
-                username="other_stu",
+                username="21010055",
                 email="other@student.edu",
                 password="Password@123",
                 role=User.Role.STUDENT,
             )
             StudentProfile.objects.create(
                 user=other_user,
-                roll_no="21BCA055",
+                roll_no="21010055",
                 course="BCA",
                 branch="BCA",
                 section="B",
@@ -438,13 +442,13 @@ class CampusMultiBranchAndSecurityTests(PlacementSystemTestBase):
             self.assertIn(reverse("placements:login"), anon_resp["Location"])
 
             # 2. Another student blocked (IDOR prevented -> 403)
-            self.client.login(username="other_stu", password="Password@123")
+            self.client.login(username="21010055", password="Password@123")
             idor_resp = self.client.get(media_url)
             self.assertEqual(idor_resp.status_code, 403)
             self.client.logout()
 
             # 3. Owner student allowed
-            self.client.login(username="stu_cse", password="Password@123")
+            self.client.login(username="21010101", password="Password@123")
             owner_resp = self.client.get(media_url)
             self.assertEqual(owner_resp.status_code, 200)
             self.assertEqual(owner_resp["X-Content-Type-Options"], "nosniff")
@@ -506,13 +510,13 @@ class CampusMultiBranchAndSecurityTests(PlacementSystemTestBase):
         for _ in range(8):
             resp = self.client.post(
                 login_url,
-                {"username": "stu_cse", "password": "WrongPassword!"},
+                {"username": "21010101", "password": "WrongPassword!"},
             )
             self.assertEqual(resp.status_code, 200)
 
         blocked = self.client.post(
             login_url,
-            {"username": "stu_cse", "password": "Password@123"},
+            {"username": "21010101", "password": "Password@123"},
         )
         self.assertEqual(blocked.status_code, 429)
 
@@ -543,12 +547,11 @@ class MobileAPITests(PlacementSystemTestBase):
             reg_resp = self.client.post(
                 "/api/v1/auth/register/",
                 {
-                    "username": "mobile_mca",
                     "first_name": "Tara",
                     "last_name": "Verma",
                     "email": "tara@student.edu",
                     "password": "StrongPass@2026",
-                    "roll_no": "24MCA099",
+                    "roll_no": "24010099",
                     "course": "MCA",
                     "branch": "MCA",
                     "section": "A",
@@ -560,6 +563,7 @@ class MobileAPITests(PlacementSystemTestBase):
             )
             self.assertEqual(reg_resp.status_code, 201)
             body = reg_resp.json()
+            self.assertEqual(body["user"]["username"], "24010099")
             headers = {"HTTP_AUTHORIZATION": f"Bearer {body['access']}"}
 
             # Student can download own resume via JWT /api/v1/files/...
@@ -568,7 +572,7 @@ class MobileAPITests(PlacementSystemTestBase):
             self.assertEqual(self.client.get(rel_api_path, **headers).status_code, 200)
 
             # Another student gets 403 on that file
-            other_headers = self._auth_header("stu_cse")
+            other_headers = self._auth_header("21010101")
             self.assertEqual(self.client.get(rel_api_path, **other_headers).status_code, 403)
 
             # Student off-campus CRUD
@@ -588,7 +592,7 @@ class MobileAPITests(PlacementSystemTestBase):
             self.assertEqual(len(self.client.get("/api/v1/student/offcampus/", **headers).json()), 1)
 
     def test_api_student_apply_admin_update_and_management_readonly(self):
-        stu_headers = self._auth_header("stu_cse")
+        stu_headers = self._auth_header("21010101")
         adm_headers = self._auth_header("admin_user")
         mgmt_headers = self._auth_header("mgmt_user")
 
@@ -630,4 +634,231 @@ class MobileAPITests(PlacementSystemTestBase):
         self.assertEqual(
             self.client.post("/api/v1/admin/drives/", data={}, content_type="application/json", **mgmt_headers).status_code,
             403,
+        )
+
+
+class RollNoAdminApprovalAndSingleSessionTests(PlacementSystemTestBase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def test_student_roll_number_validation_duplicate_block_and_sidebar_display(self):
+        # Register page has no separate username field
+        reg_page = self.client.get(reverse("placements:register"))
+        self.assertEqual(reg_page.status_code, 200)
+        self.assertNotContains(reg_page, 'name="username"')
+
+        # Non-numeric roll number rejected
+        bad_resp = self.client.post(
+            reverse("placements:register"),
+            {
+                "first_name": "Test",
+                "last_name": "Student",
+                "email": "badroll@student.edu",
+                "roll_no": "21CSE999",
+                "password1": "ComplexPass@2026",
+                "password2": "ComplexPass@2026",
+                "course": "B.Tech",
+                "branch": "CSE",
+                "section": "A",
+                "cgpa": "8.00",
+                "active_backlogs": "0",
+                "phone": "9876543210",
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertContains(bad_resp, "numeric digits only")
+
+        # Duplicate roll number blocked with exact required error message
+        dup_resp = self.client.post(
+            reverse("placements:register"),
+            {
+                "first_name": "Duplicate",
+                "last_name": "User",
+                "email": "dup@student.edu",
+                "roll_no": "21010101",
+                "password1": "ComplexPass@2026",
+                "password2": "ComplexPass@2026",
+                "course": "B.Tech",
+                "branch": "CSE",
+                "section": "A",
+                "cgpa": "8.00",
+                "active_backlogs": "0",
+                "phone": "9876543210",
+            },
+        )
+        self.assertEqual(dup_resp.status_code, 200)
+        self.assertContains(
+            dup_resp,
+            "This Roll Number is already registered with another account. Please contact placement officials.",
+        )
+
+        # Student logs in using numeric Roll No and sidebar displays Roll No (not @username)
+        login_resp = self.client.post(
+            reverse("placements:login"),
+            {"username": "21010101", "password": "Password@123"},
+            follow=True,
+        )
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertContains(login_resp, "Kiran Kumar")
+        self.assertContains(login_resp, "Roll No: 21010101")
+        self.assertNotContains(login_resp, "@21010101")
+
+    def test_admin_registration_pending_approval_and_main_admin_approve_reject(self):
+        login_page = self.client.get(reverse("placements:login"))
+        self.assertContains(login_page, "Create Admin Account")
+
+        # Register admin1 (pending approval)
+        reg_resp = self.client.post(
+            reverse("placements:register_admin"),
+            {
+                "username": "admin1",
+                "staff_id": "STAFF901",
+                "first_name": "Ramesh",
+                "last_name": "Verma",
+                "email": "admin1@college.edu",
+                "mobile_number": "9876543210",
+                "password1": "AdminPass@2026",
+                "password2": "AdminPass@2026",
+            },
+        )
+        self.assertRedirects(reg_resp, reverse("placements:login"))
+        pending = User.objects.get(username="admin1")
+        self.assertEqual(pending.role, User.Role.PLACEMENT_ADMIN)
+        self.assertFalse(pending.is_approved)
+
+        # Unapproved admin1 cannot log in
+        blocked_login = self.client.post(
+            reverse("placements:login"),
+            {"username": "admin1", "password": "AdminPass@2026"},
+        )
+        self.assertEqual(blocked_login.status_code, 200)
+        self.assertContains(blocked_login, "pending approval from the Main Placement Admin")
+
+        # Main Placement Admin sees Pending Admin Approvals and approves admin1
+        self.client.login(username="admin_user", password="Password@123")
+        dash_resp = self.client.get(reverse("placements:admin_dashboard"))
+        self.assertContains(dash_resp, "Pending Admin Approvals")
+        self.assertContains(dash_resp, "STAFF901")
+
+        app_resp = self.client.post(
+            reverse("placements:admin_approve_user", args=[pending.pk]),
+            {"next": reverse("placements:admin_approvals_list")},
+        )
+        self.assertRedirects(app_resp, reverse("placements:admin_approvals_list"))
+        pending.refresh_from_db()
+        self.assertTrue(pending.is_approved)
+        self.client.logout()
+
+        # Approved admin1 can log in, but cannot approve other admins (403)
+        ok_login = self.client.post(
+            reverse("placements:login"),
+            {"username": "admin1", "password": "AdminPass@2026"},
+        )
+        self.assertRedirects(ok_login, reverse("placements:admin_dashboard"))
+        self.assertEqual(
+            self.client.get(reverse("placements:admin_approvals_list")).status_code,
+            403,
+        )
+        self.client.logout()
+
+        # Register admin2 and have Main Admin reject/delete it
+        self.client.post(
+            reverse("placements:register_admin"),
+            {
+                "username": "admin2",
+                "staff_id": "STAFF902",
+                "first_name": "Test",
+                "last_name": "Two",
+                "email": "admin2@college.edu",
+                "mobile_number": "9876543211",
+                "password1": "AdminPass@2026",
+                "password2": "AdminPass@2026",
+            },
+        )
+        admin2 = User.objects.get(username="admin2")
+        self.client.login(username="admin_user", password="Password@123")
+        self.client.post(reverse("placements:admin_reject_user", args=[admin2.pk]))
+        self.assertFalse(User.objects.filter(username="admin2").exists())
+
+    def test_placement_admin_student_crud_create_edit_and_delete(self):
+        self.client.login(username="admin_user", password="Password@123")
+
+        # Create student manually
+        create_resp = self.client.post(
+            reverse("placements:admin_student_create"),
+            {
+                "first_name": "Sanya",
+                "last_name": "Roy",
+                "email": "sanya@student.edu",
+                "roll_no": "2205001",
+                "password1": "StudentPass@2026",
+                "password2": "StudentPass@2026",
+                "course": "BCA",
+                "branch": "BCA",
+                "section": "A",
+                "cgpa": "8.60",
+                "active_backlogs": "0",
+                "phone": "9811122233",
+            },
+        )
+        self.assertRedirects(create_resp, reverse("placements:admin_students_list"))
+        profile = StudentProfile.objects.get(roll_no="2205001")
+        self.assertEqual(profile.user.username, "2205001")
+
+        # Edit student: correct roll_no and reset password
+        edit_resp = self.client.post(
+            reverse("placements:admin_student_update", args=[profile.pk]),
+            {
+                "first_name": "Sanya",
+                "last_name": "Sen",
+                "email": "sanya@student.edu",
+                "roll_no": "2205099",
+                "course": "BCA",
+                "branch": "BCA",
+                "section": "B",
+                "cgpa": "8.85",
+                "active_backlogs": "0",
+                "phone": "9811122233",
+                "new_password": "ResetPass@2026",
+            },
+        )
+        self.assertRedirects(edit_resp, reverse("placements:admin_student_detail", args=[profile.pk]))
+        profile.refresh_from_db()
+        self.assertEqual(profile.roll_no, "2205099")
+        self.assertEqual(profile.user.username, "2205099")
+        self.assertTrue(profile.user.check_password("ResetPass@2026"))
+
+        # Delete student -> frees old roll_no for reuse
+        del_resp = self.client.post(reverse("placements:admin_student_delete", args=[profile.pk]))
+        self.assertRedirects(del_resp, reverse("placements:admin_students_list"))
+        self.assertFalse(StudentProfile.objects.filter(roll_no="2205099").exists())
+        self.assertFalse(User.objects.filter(username="2205099").exists())
+
+    def test_single_device_session_enforcement_logs_out_older_browser(self):
+        browser1 = Client()
+        browser2 = Client()
+
+        # Browser 1 logs in
+        r1 = browser1.post(
+            reverse("placements:login"),
+            {"username": "21010101", "password": "Password@123"},
+        )
+        self.assertRedirects(r1, reverse("placements:student_dashboard"))
+        self.assertEqual(browser1.get(reverse("placements:student_dashboard")).status_code, 200)
+
+        # Browser 2 logs in with same account -> rotates active_session_token
+        r2 = browser2.post(
+            reverse("placements:login"),
+            {"username": "21010101", "password": "Password@123"},
+        )
+        self.assertRedirects(r2, reverse("placements:student_dashboard"))
+        self.assertEqual(browser2.get(reverse("placements:student_dashboard")).status_code, 200)
+
+        # Browser 1's next request is invalidated and redirected to login with exact warning
+        kicked = browser1.get(reverse("placements:student_dashboard"), follow=True)
+        self.assertRedirects(kicked, reverse("placements:login"))
+        self.assertContains(
+            kicked,
+            "You have been logged out because your account was signed in on another device.",
         )

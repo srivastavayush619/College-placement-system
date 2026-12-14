@@ -55,13 +55,8 @@
 
       <form method="post" enctype="multipart/form-data" novalidate>
         {% csrf_token %}
-        <h6 class="text-uppercase text-muted small fw-bold mb-3">Account Credentials</h6>
+        <h6 class="text-uppercase text-muted small fw-bold mb-3">Personal &amp; Login Details</h6>
         <div class="row g-3 mb-4">
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Username *</label>
-            {{ form.username }}
-            <div class="text-danger small">{{ form.username.errors|join:", " }}</div>
-          </div>
           <div class="col-md-4">
             <label class="form-label fw-semibold">First Name *</label>
             {{ form.first_name }}
@@ -78,6 +73,12 @@
             <div class="text-danger small">{{ form.email.errors|join:", " }}</div>
           </div>
           <div class="col-md-4">
+            <label class="form-label fw-semibold">Roll Number (Login ID) *</label>
+            {{ form.roll_no }}
+            <div class="form-text small">Numeric digits only (max 15 digits).</div>
+            <div class="text-danger small">{{ form.roll_no.errors|join:", " }}</div>
+          </div>
+          <div class="col-md-4">
             <label class="form-label fw-semibold">Password *</label>
             {{ form.password1 }}
             <div class="text-danger small">{{ form.password1.errors|join:", " }}</div>
@@ -89,19 +90,14 @@
           </div>
         </div>
 
-        <h6 class="text-uppercase text-muted small fw-bold mb-3">Academic & Contact Profile</h6>
+        <h6 class="text-uppercase text-muted small fw-bold mb-3">Academic &amp; Contact Profile</h6>
         <div class="row g-3 mb-4">
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Roll Number *</label>
-            {{ form.roll_no }}
-            <div class="text-danger small">{{ form.roll_no.errors|join:", " }}</div>
-          </div>
-          <div class="col-md-4">
+          <div class="col-md-6">
             <label class="form-label fw-semibold">Course *</label>
             {{ form.course }}
             <div class="text-danger small">{{ form.course.errors|join:", " }}</div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-6">
             <label class="form-label fw-semibold">Branch *</label>
             {{ form.branch }}
             <div class="text-danger small">{{ form.branch.errors|join:", " }}</div>

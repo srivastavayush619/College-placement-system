@@ -28,21 +28,27 @@ class Command(BaseCommand):
                 "last_name": "Srivastav",
                 "email": "placement.admin@college.edu",
                 "role": User.Role.PLACEMENT_ADMIN,
+                "staff_id": "STAFF001",
+                "mobile_number": "9876500001",
+                "is_approved": True,
+                "is_main_admin": True,
                 "is_staff": False,
             },
         )
         if created:
             admin_user.set_password("Admin@1234")
             admin_user.save()
-        elif (
-            admin_user.first_name != "Ayush"
-            or admin_user.last_name != "Srivastav"
-            or admin_user.is_staff
-        ):
+        else:
             admin_user.first_name = "Ayush"
             admin_user.last_name = "Srivastav"
             admin_user.is_staff = False
-            admin_user.save(update_fields=["first_name", "last_name", "is_staff"])
+            admin_user.is_approved = True
+            admin_user.is_main_admin = True
+            if not admin_user.staff_id:
+                admin_user.staff_id = "STAFF001"
+            if not admin_user.mobile_number:
+                admin_user.mobile_number = "9876500001"
+            admin_user.save()
 
         mgmt_user, created = User.objects.get_or_create(
             username="college_dean",
@@ -51,6 +57,7 @@ class Command(BaseCommand):
                 "last_name": "Kulkarni",
                 "email": "dean@college.edu",
                 "role": User.Role.MANAGEMENT,
+                "is_approved": True,
             },
         )
         if created:
@@ -58,31 +65,36 @@ class Command(BaseCommand):
             mgmt_user.save()
 
         student_specs = [
-            ("aarav_cse", "Aarav", "Verma", "21CSE001", "B.Tech", "CSE", "A", Decimal("8.95"), 0),
-            ("diya_cse", "Diya", "Nair", "21CSE002", "B.Tech", "CSE", "A", Decimal("9.20"), 0),
-            ("rohan_it", "Rohan", "Mehta", "21IT014", "B.Tech", "IT", "B", Decimal("7.60"), 0),
-            ("sneha_ece", "Sneha", "Patel", "21ECE021", "B.Tech", "ECE", "A", Decimal("8.10"), 0),
-            ("vikram_me", "Vikram", "Rao", "21ME009", "B.Tech", "ME", "B", Decimal("6.80"), 1),
-            ("ananya_aids", "Ananya", "Iyer", "21AI005", "B.Tech", "AIDS", "A", Decimal("8.50"), 0),
-            ("kabir_mca", "Kabir", "Singh", "24MCA012", "MCA", "MCA", "A", Decimal("8.30"), 0),
-            ("nisha_mba", "Nisha", "Gupta", "24MBA018", "MBA", "FIN", "A", Decimal("8.05"), 0),
-            ("arjun_bca", "Arjun", "Das", "23BCA007", "BCA", "BCA", "B", Decimal("7.90"), 0),
+            ("aarav_cse", "Aarav", "Verma", "2101001", "B.Tech", "CSE", "A", Decimal("8.95"), 0),
+            ("diya_cse", "Diya", "Nair", "2101002", "B.Tech", "CSE", "A", Decimal("9.20"), 0),
+            ("rohan_it", "Rohan", "Mehta", "2102014", "B.Tech", "IT", "B", Decimal("7.60"), 0),
+            ("sneha_ece", "Sneha", "Patel", "2103021", "B.Tech", "ECE", "A", Decimal("8.10"), 0),
+            ("vikram_me", "Vikram", "Rao", "2104009", "B.Tech", "ME", "B", Decimal("6.80"), 1),
+            ("ananya_aids", "Ananya", "Iyer", "2105005", "B.Tech", "AIDS", "A", Decimal("8.50"), 0),
+            ("kabir_mca", "Kabir", "Singh", "2401012", "MCA", "MCA", "A", Decimal("8.30"), 0),
+            ("nisha_mba", "Nisha", "Gupta", "2402018", "MBA", "FIN", "A", Decimal("8.05"), 0),
+            ("arjun_bca", "Arjun", "Das", "2301007", "BCA", "BCA", "B", Decimal("7.90"), 0),
         ]
 
         students = {}
-        for uname, fname, lname, roll, course, branch, sec, cgpa, backlogs in student_specs:
-            user, u_created = User.objects.get_or_create(
-                username=uname,
-                defaults={
-                    "first_name": fname,
-                    "last_name": lname,
-                    "email": f"{uname}@student.college.edu",
-                    "role": User.Role.STUDENT,
-                },
-            )
-            if u_created:
-                user.set_password("Student@1234")
-                user.save()
+        for slug, fname, lname, roll, course, branch, sec, cgpa, backlogs in student_specs:
+            email = f"{slug}@student.college.edu"
+            user = User.objects.filter(email=email).first() or User.objects.filter(username=roll).first()
+            if user is None:
+                user = User.objects.create_user(
+                    username=roll,
+                    first_name=fname,
+                    last_name=lname,
+                    email=email,
+                    password="Student@1234",
+                    role=User.Role.STUDENT,
+                    is_approved=True,
+                )
+            elif user.username != roll and not User.objects.filter(username=roll).exclude(pk=user.pk).exists():
+                user.username = roll
+                user.is_approved = True
+                user.save(update_fields=["username", "is_approved"])
+
             profile, p_created = StudentProfile.objects.get_or_create(
                 user=user,
                 defaults={
@@ -95,10 +107,17 @@ class Command(BaseCommand):
                     "phone": "9876543210",
                 },
             )
-            if not p_created and profile.branch == "CA":
-                profile.branch = branch
-                profile.save(update_fields=["branch"])
-            students[uname] = profile
+            if not p_created:
+                changed = False
+                if profile.roll_no != roll and not StudentProfile.objects.filter(roll_no=roll).exclude(pk=profile.pk).exists():
+                    profile.roll_no = roll
+                    changed = True
+                if profile.branch != branch:
+                    profile.branch = branch
+                    changed = True
+                if changed:
+                    profile.save()
+            students[slug] = profile
 
         drives_specs = [
             (
@@ -216,6 +235,6 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 "Sample data seeded! Accounts: placement_admin / Admin@1234, "
-                "college_dean / Dean@1234, students (e.g. aarav_cse, diya_cse) / Student@1234"
+                "college_dean / Dean@1234, students (Roll Nos: 2101001, 2101002, 2102014) / Student@1234"
             )
         )

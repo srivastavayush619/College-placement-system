@@ -8,6 +8,9 @@
   <a href="{% url 'placements:admin_drive_create' %}" class="btn btn-primary btn-sm">
     <i class="bi bi-plus-circle me-1"></i> New Drive
   </a>
+  <a href="{% url 'placements:admin_student_create' %}" class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-person-plus me-1"></i> Add Student
+  </a>
   <a href="{% url 'placements:admin_students_export_csv' %}" class="btn btn-outline-success btn-sm">
     <i class="bi bi-filetype-csv me-1"></i> Export CSV
   </a>
@@ -15,6 +18,61 @@
 
 {% block content %}
   {% include "shared/analytics_partial.html" %}
+
+  {% if user.can_approve_admins %}
+    <div class="card card-modern p-4 mt-4 border-start border-4 border-warning">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h5 class="fw-bold mb-0">
+            <i class="bi bi-person-check-fill text-warning me-2"></i>Pending Admin Approvals ({{ pending_admins|length }})
+          </h5>
+          <small class="text-muted">Approve or reject new Placement Admin requests submitted from the login page.</small>
+        </div>
+        <a href="{% url 'placements:admin_approvals_list' %}" class="btn btn-outline-primary btn-sm">View All Admins</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Username</th>
+              <th>Staff ID</th>
+              <th>Name</th>
+              <th>Email &amp; Mobile</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for adm in pending_admins %}
+              <tr>
+                <td class="fw-semibold">@{{ adm.username }}</td>
+                <td><span class="badge bg-secondary-subtle text-secondary">{{ adm.staff_id|default:"N/A" }}</span></td>
+                <td>{{ adm.get_full_name|default:adm.username }}</td>
+                <td class="small">{{ adm.email }} &bull; {{ adm.mobile_number|default:"—" }}</td>
+                <td class="text-end">
+                  <div class="d-inline-flex gap-1">
+                    <form method="post" action="{% url 'placements:admin_approve_user' adm.pk %}">
+                      {% csrf_token %}
+                      <input type="hidden" name="next" value="{% url 'placements:admin_dashboard' %}">
+                      <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                    </form>
+                    <form method="post" action="{% url 'placements:admin_reject_user' adm.pk %}" onsubmit="return confirm('Reject and remove this pending admin request?');">
+                      {% csrf_token %}
+                      <input type="hidden" name="next" value="{% url 'placements:admin_dashboard' %}">
+                      <button type="submit" class="btn btn-outline-danger btn-sm">Reject</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="5" class="text-center text-muted py-3">No pending admin approval requests.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endif %}
 
   <div class="row g-4 mt-2">
     <div class="col-lg-6">

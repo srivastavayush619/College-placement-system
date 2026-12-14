@@ -13,7 +13,7 @@
   <div class="col-lg-4">
     <div class="card card-modern p-4">
       <h5 class="fw-bold mb-1">{{ student.full_name }}</h5>
-      <p class="text-muted small mb-3">@{{ student.user.username }} &bull; {{ student.roll_no }}</p>
+      <p class="text-muted small mb-3">Roll No: {{ student.roll_no }}</p>
       <ul class="list-group list-group-flush small mb-3">
         <li class="list-group-item px-0 d-flex justify-content-between"><span>Email</span><span class="fw-semibold">{{ student.user.email }}</span></li>
         <li class="list-group-item px-0 d-flex justify-content-between"><span>Course / Branch</span><span class="fw-semibold">{{ student.course }} / {{ student.branch }}</span></li>

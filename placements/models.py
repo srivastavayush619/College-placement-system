@@ -3,7 +3,7 @@
 import os
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -82,6 +82,17 @@ def validate_offer_letter_file(value):
         raise ValidationError("Invalid DOC content detected in offer letter.")
 
 
+validate_numeric_roll_no = RegexValidator(
+    regex=r"^\d{1,15}$",
+    message="Roll Number must contain numeric digits only (1 to 15 digits).",
+)
+
+validate_alphanumeric_username = RegexValidator(
+    regex=r"^[a-zA-Z0-9_]+$",
+    message="Username must contain alphanumeric characters and underscores only.",
+)
+
+
 class CompanyCategory(models.TextChoices):
     MASS = "Mass", "Mass"
     CORE = "Core", "Core"
@@ -109,6 +120,24 @@ class User(AbstractUser):
         default=Role.STUDENT,
         db_index=True,
     )
+    staff_id = models.CharField(
+        max_length=30,
+        unique=True,
+        null=True,
+        blank=True,
+    )
+    mobile_number = models.CharField(max_length=20, blank=True, default="")
+    is_approved = models.BooleanField(default=False, db_index=True)
+    is_main_admin = models.BooleanField(default=False, db_index=True)
+    active_session_token = models.CharField(max_length=64, blank=True, default="")
+
+    def save(self, *args, **kwargs):
+        if self.staff_id is not None:
+            cleaned_staff = self.staff_id.strip().upper()
+            self.staff_id = cleaned_staff if cleaned_staff else None
+        if self.role != self.Role.PLACEMENT_ADMIN or self.is_superuser or self.is_main_admin:
+            self.is_approved = True
+        super().save(*args, **kwargs)
 
     @property
     def is_student(self):
@@ -121,6 +150,10 @@ class User(AbstractUser):
     @property
     def is_management(self):
         return self.role == self.Role.MANAGEMENT
+
+    @property
+    def can_approve_admins(self):
+        return (self.is_placement_admin and self.is_main_admin) or self.is_superuser
 
     def get_dashboard_url_name(self):
         if self.role == self.Role.PLACEMENT_ADMIN:
@@ -141,7 +174,11 @@ class StudentProfile(models.Model):
         on_delete=models.CASCADE,
         related_name="student_profile",
     )
-    roll_no = models.CharField(max_length=30, unique=True)
+    roll_no = models.CharField(
+        max_length=15,
+        unique=True,
+        validators=[validate_numeric_roll_no],
+    )
     course = models.CharField(max_length=20, choices=COURSE_CHOICES, db_index=True)
     branch = models.CharField(max_length=20, choices=BRANCH_CHOICES, db_index=True)
     section = models.CharField(max_length=10, default="A", db_index=True)
@@ -175,7 +212,7 @@ class StudentProfile(models.Model):
         if self.section:
             self.section = self.section.strip().upper()
         if self.roll_no:
-            self.roll_no = self.roll_no.strip().upper()
+            self.roll_no = self.roll_no.strip()
         super().save(*args, **kwargs)
 
     def recalculate_placement_status(self, save=True):

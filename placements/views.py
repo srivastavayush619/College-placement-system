@@ -5,6 +5,7 @@ import hashlib
 import mimetypes
 import os
 import posixpath
+import uuid
 from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
@@ -22,6 +23,9 @@ from django.views.decorators.http import require_POST
 
 from .decorators import role_required
 from .forms import (
+    AdminRegistrationForm,
+    AdminStudentCreateForm,
+    AdminStudentUpdateForm,
     ApplicationStatusUpdateForm,
     CompanyDriveForm,
     OffCampusAdminForm,
@@ -120,8 +124,17 @@ def login_view(request):
             next_url = _safe_next_url(request, user.get_dashboard_url_name())
             return redirect(next_url)
 
-        cache.set(rl_key, failures + 1, timeout=300)
-        messages.error(request, "Invalid username or password. Please try again.")
+        unapproved_errs = [
+            err for err in form.non_field_errors().as_data() if err.code == "unapproved_admin"
+        ]
+        if unapproved_errs:
+            messages.warning(request, unapproved_errs[0].message)
+        else:
+            cache.set(rl_key, failures + 1, timeout=300)
+            messages.error(
+                request,
+                "Invalid Roll Number / Username or password. Please try again.",
+            )
 
     return render(
         request,
@@ -166,12 +179,34 @@ def register_student_view(request):
     )
 
 
+def register_admin_view(request):
+    if request.user.is_authenticated:
+        return redirect("placements:dashboard_redirect")
+
+    form = AdminRegistrationForm(request.POST or None)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.info(
+                request,
+                "Admin account created! Your account is pending approval from the Main Placement Admin before you can log in.",
+            )
+            return redirect("placements:login")
+        messages.error(request, "Please correct the errors highlighted below.")
+
+    return render(request, "auth/register_admin.html", {"form": form})
+
+
 @login_required
 def password_change_view(request):
     form = StyledPasswordChangeForm(user=request.user, data=request.POST or None)
     if request.method == "POST":
         if form.is_valid():
             user = form.save()
+            new_token = uuid.uuid4().hex
+            User.objects.filter(pk=user.pk).update(active_session_token=new_token)
+            user.active_session_token = new_token
+            request.session["active_session_token"] = new_token
             update_session_auth_hash(request, user)
             messages.success(request, "Your password has been updated successfully.")
             return redirect(user.get_dashboard_url_name())
@@ -547,6 +582,12 @@ def admin_dashboard(request):
         "student__user", "drive"
     )[:6]
 
+    pending_admins = (
+        User.objects.filter(role=User.Role.PLACEMENT_ADMIN, is_approved=False).order_by("date_joined")
+        if request.user.can_approve_admins
+        else User.objects.none()
+    )
+
     return render(
         request,
         "admin_panel/dashboard.html",
@@ -557,6 +598,7 @@ def admin_dashboard(request):
             "chart_payload": analytics["chart_payload"],
             "recent_drives": recent_drives,
             "recent_applications": recent_applications,
+            "pending_admins": pending_admins,
         },
     )
 
@@ -775,6 +817,119 @@ def admin_student_detail_view(request, pk):
             "status_choices": Application.Status.choices,
         },
     )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_student_create_view(request):
+    form = AdminStudentCreateForm(request.POST or None, request.FILES or None)
+    if request.method == "POST":
+        if form.is_valid():
+            user = form.save()
+            messages.success(
+                request,
+                f"Student {user.get_full_name()} (Roll No: {user.username}) created successfully.",
+            )
+            return redirect("placements:admin_students_list")
+        messages.error(request, "Could not create student. Please fix the highlighted errors.")
+
+    return render(
+        request,
+        "admin_panel/student_form.html",
+        {"form": form, "is_edit": False},
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_student_update_view(request, pk):
+    student = get_object_or_404(StudentProfile.objects.select_related("user"), pk=pk)
+    form = AdminStudentUpdateForm(
+        request.POST or None, request.FILES or None, instance=student
+    )
+    if request.method == "POST":
+        if form.is_valid():
+            updated = form.save()
+            messages.success(
+                request,
+                f"Updated student {updated.full_name} (Roll No: {updated.roll_no}).",
+            )
+            return redirect("placements:admin_student_detail", pk=updated.pk)
+        messages.error(request, "Could not update student. Please check the highlighted errors.")
+
+    return render(
+        request,
+        "admin_panel/student_form.html",
+        {"form": form, "student": student, "is_edit": True},
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_student_delete_view(request, pk):
+    student = get_object_or_404(StudentProfile.objects.select_related("user"), pk=pk)
+    if request.method == "POST":
+        label = f"{student.full_name} (Roll No: {student.roll_no})"
+        student.user.delete()
+        messages.success(
+            request,
+            f"Deleted student account {label}. Roll number is now available.",
+        )
+        return redirect("placements:admin_students_list")
+
+    return render(request, "admin_panel/student_confirm_delete.html", {"student": student})
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+def admin_approvals_list_view(request):
+    if not request.user.can_approve_admins:
+        messages.error(request, "Only the Main Placement Admin can manage admin approvals.")
+        return render(request, "shared/403.html", status=403)
+
+    pending_admins = User.objects.filter(
+        role=User.Role.PLACEMENT_ADMIN, is_approved=False
+    ).order_by("date_joined")
+    approved_admins = User.objects.filter(
+        role=User.Role.PLACEMENT_ADMIN, is_approved=True
+    ).order_by("-is_main_admin", "username")
+    return render(
+        request,
+        "admin_panel/admin_approvals.html",
+        {
+            "pending_admins": pending_admins,
+            "approved_admins": approved_admins,
+        },
+    )
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+@require_POST
+def admin_approve_user_view(request, pk):
+    if not request.user.can_approve_admins:
+        return render(request, "shared/403.html", status=403)
+
+    target = get_object_or_404(User, pk=pk, role=User.Role.PLACEMENT_ADMIN)
+    target.is_approved = True
+    target.save(update_fields=["is_approved"])
+    messages.success(
+        request,
+        f"Approved Placement Admin '{target.username}' (Staff ID: {target.staff_id or 'N/A'}).",
+    )
+    return redirect(_safe_next_url(request, "placements:admin_approvals_list"))
+
+
+@role_required(User.Role.PLACEMENT_ADMIN)
+@require_POST
+def admin_reject_user_view(request, pk):
+    if not request.user.can_approve_admins:
+        return render(request, "shared/403.html", status=403)
+
+    target = get_object_or_404(User, pk=pk, role=User.Role.PLACEMENT_ADMIN)
+    if target.pk == request.user.pk or target.is_main_admin or target.is_superuser:
+        messages.error(request, "Cannot delete the Main Placement Admin account.")
+        return redirect(_safe_next_url(request, "placements:admin_approvals_list"))
+
+    uname = target.username
+    target.delete()
+    messages.info(request, f"Rejected and removed admin account '{uname}'.")
+    return redirect(_safe_next_url(request, "placements:admin_approvals_list"))
 
 
 @role_required(User.Role.PLACEMENT_ADMIN)

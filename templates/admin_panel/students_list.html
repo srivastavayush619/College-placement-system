@@ -5,6 +5,9 @@
 {% block page_title %}On-Campus Student Directory{% endblock %}
 
 {% block topbar_actions %}
+  <a href="{% url 'placements:admin_student_create' %}" class="btn btn-primary btn-sm fw-semibold">
+    <i class="bi bi-person-plus me-1"></i> Add Student
+  </a>
   <a href="{% url 'placements:admin_students_export_csv' %}{% if query_string %}?{{ query_string }}{% endif %}"
      class="btn btn-success btn-sm fw-semibold">
     <i class="bi bi-filetype-csv me-1"></i> Export to CSV
@@ -31,7 +34,7 @@
       {{ filter_form.placement_status }}
     </div>
     <div class="col-md-2">
-      <label class="form-label small fw-semibold">Username / Roll</label>
+      <label class="form-label small fw-semibold">Roll No / Name</label>
       {{ filter_form.username }}
     </div>
     <div class="col-md-2 d-flex gap-2">
@@ -60,7 +63,7 @@
           <th>Offers</th>
           <th>Highest Category</th>
           <th>Resume</th>
-          <th class="text-end">Details</th>
+          <th class="text-end">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -69,7 +72,7 @@
             <td class="fw-semibold">{{ s.roll_no }}</td>
             <td>
               <div class="fw-semibold">{{ s.full_name }}</div>
-              <small class="text-muted">@{{ s.user.username }}</small>
+              <small class="text-muted">{{ s.user.email }}</small>
             </td>
             <td>{{ s.course }} / {{ s.branch }} / {{ s.section }}</td>
             <td>{{ s.cgpa }} / {{ s.active_backlogs }}</td>
@@ -97,7 +100,17 @@
               {% endif %}
             </td>
             <td class="text-end">
-              <a href="{% url 'placements:admin_student_detail' s.pk %}" class="btn btn-primary btn-sm">Inspect</a>
+              <div class="btn-group btn-group-sm">
+                <a href="{% url 'placements:admin_student_detail' s.pk %}" class="btn btn-outline-secondary" title="Inspect">
+                  <i class="bi bi-eye"></i>
+                </a>
+                <a href="{% url 'placements:admin_student_update' s.pk %}" class="btn btn-outline-primary" title="Edit Student">
+                  <i class="bi bi-pencil"></i>
+                </a>
+                <a href="{% url 'placements:admin_student_delete' s.pk %}" class="btn btn-outline-danger" title="Delete Student">
+                  <i class="bi bi-trash"></i>
+                </a>
+              </div>
             </td>
           </tr>
         {% empty %}

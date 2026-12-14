@@ -6,6 +6,8 @@ from django.contrib.auth.forms import (
     PasswordChangeForm,
     UserCreationForm,
 )
+from django.contrib.auth.password_validation import validate_password
+from django.core.validators import RegexValidator
 from django.db import transaction
 
 from .models import (
@@ -18,6 +20,8 @@ from .models import (
     OffCampusApplication,
     StudentProfile,
     User,
+    validate_alphanumeric_username,
+    validate_numeric_roll_no,
     validate_pdf_file,
 )
 
@@ -38,12 +42,37 @@ def _apply_bootstrap_classes(form):
                 widget.attrs["class"] = f"{existing} form-control".strip()
 
 
+DUPLICATE_ROLL_ERROR = (
+    "This Roll Number is already registered with another account. "
+    "Please contact placement officials."
+)
+
+validate_mobile = RegexValidator(
+    regex=r"^\+?\d{7,15}$",
+    message="Enter a valid mobile number (7 to 15 digits).",
+)
+
+
 class StyledAuthenticationForm(AuthenticationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["username"].widget.attrs.update({"placeholder": "Enter your username"})
+        self.fields["username"].label = "Roll Number / Username"
+        self.fields["username"].widget.attrs.update(
+            {"placeholder": "Students: Numeric Roll No | Admins: Username"}
+        )
         self.fields["password"].widget.attrs.update({"placeholder": "Enter your password"})
         _apply_bootstrap_classes(self)
+
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        if user.is_placement_admin and not (
+            user.is_approved or user.is_main_admin or user.is_superuser
+        ):
+            raise forms.ValidationError(
+                "Your admin account is pending approval from the Main Placement Admin. "
+                "You can log in once approved.",
+                code="unapproved_admin",
+            )
 
 
 class StyledPasswordChangeForm(PasswordChangeForm):
@@ -53,13 +82,21 @@ class StyledPasswordChangeForm(PasswordChangeForm):
 
 
 class StudentRegistrationForm(UserCreationForm):
-    """Student self-registration combining User account and StudentProfile academic fields."""
+    """Student self-registration using numeric Roll Number as login ID (no separate username)."""
 
     first_name = forms.CharField(max_length=150, required=True)
     last_name = forms.CharField(max_length=150, required=True)
     email = forms.EmailField(required=True)
 
-    roll_no = forms.CharField(max_length=30, required=True, label="Roll Number")
+    roll_no = forms.CharField(
+        max_length=15,
+        required=True,
+        label="Roll Number (Numeric, max 15 digits)",
+        validators=[validate_numeric_roll_no],
+        widget=forms.TextInput(
+            attrs={"inputmode": "numeric", "pattern": r"\d{1,15}", "placeholder": "e.g. 2101001"}
+        ),
+    )
     course = forms.ChoiceField(choices=COURSE_CHOICES)
     branch = forms.ChoiceField(choices=BRANCH_CHOICES)
     section = forms.ChoiceField(choices=SECTION_CHOICES, initial="A")
@@ -81,7 +118,7 @@ class StudentRegistrationForm(UserCreationForm):
 
     class Meta:
         model = User
-        fields = ("username", "first_name", "last_name", "email", "password1", "password2")
+        fields = ("first_name", "last_name", "email", "password1", "password2")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -94,15 +131,21 @@ class StudentRegistrationForm(UserCreationForm):
         return email
 
     def clean_roll_no(self):
-        roll_no = self.cleaned_data["roll_no"].strip().upper()
-        if StudentProfile.objects.filter(roll_no__iexact=roll_no).exists():
-            raise forms.ValidationError("This Roll Number is already registered.")
+        roll_no = self.cleaned_data["roll_no"].strip()
+        if (
+            StudentProfile.objects.filter(roll_no=roll_no).exists()
+            or User.objects.filter(username=roll_no).exists()
+        ):
+            raise forms.ValidationError(DUPLICATE_ROLL_ERROR)
         return roll_no
 
     @transaction.atomic
     def save(self, commit=True):
         user = super().save(commit=False)
+        roll_no = self.cleaned_data["roll_no"]
+        user.username = roll_no
         user.role = User.Role.STUDENT
+        user.is_approved = True
         user.first_name = self.cleaned_data["first_name"].strip()
         user.last_name = self.cleaned_data["last_name"].strip()
         user.email = self.cleaned_data["email"].strip().lower()
@@ -110,7 +153,7 @@ class StudentRegistrationForm(UserCreationForm):
             user.save()
             StudentProfile.objects.create(
                 user=user,
-                roll_no=self.cleaned_data["roll_no"],
+                roll_no=roll_no,
                 course=self.cleaned_data["course"],
                 branch=self.cleaned_data["branch"],
                 section=self.cleaned_data["section"],
@@ -119,6 +162,81 @@ class StudentRegistrationForm(UserCreationForm):
                 phone=self.cleaned_data["phone"].strip(),
                 resume=self.cleaned_data.get("resume"),
             )
+        return user
+
+
+class AdminRegistrationForm(UserCreationForm):
+    """Self-registration for Placement Admins (requires Main Placement Admin approval)."""
+
+    username = forms.CharField(
+        max_length=150,
+        required=True,
+        validators=[validate_alphanumeric_username],
+        widget=forms.TextInput(attrs={"placeholder": "e.g. admin1, tpo_cell"}),
+    )
+    staff_id = forms.CharField(
+        max_length=30,
+        required=True,
+        label="Staff ID",
+        widget=forms.TextInput(attrs={"placeholder": "e.g. STAFF104"}),
+    )
+    first_name = forms.CharField(max_length=150, required=True)
+    last_name = forms.CharField(max_length=150, required=True)
+    email = forms.EmailField(required=True)
+    mobile_number = forms.CharField(
+        max_length=20,
+        required=True,
+        validators=[validate_mobile],
+        label="Mobile Number",
+    )
+
+    class Meta:
+        model = User
+        fields = (
+            "username",
+            "staff_id",
+            "first_name",
+            "last_name",
+            "email",
+            "mobile_number",
+            "password1",
+            "password2",
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(self)
+
+    def clean_username(self):
+        uname = self.cleaned_data["username"].strip()
+        if User.objects.filter(username__iexact=uname).exists():
+            raise forms.ValidationError("This username is already taken.")
+        return uname
+
+    def clean_staff_id(self):
+        staff_id = self.cleaned_data["staff_id"].strip().upper()
+        if User.objects.filter(staff_id__iexact=staff_id).exists():
+            raise forms.ValidationError("This Staff ID is already registered.")
+        return staff_id
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("An account with this email already exists.")
+        return email
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.role = User.Role.PLACEMENT_ADMIN
+        user.is_approved = False
+        user.is_main_admin = False
+        user.staff_id = self.cleaned_data["staff_id"]
+        user.mobile_number = self.cleaned_data["mobile_number"].strip()
+        user.first_name = self.cleaned_data["first_name"].strip()
+        user.last_name = self.cleaned_data["last_name"].strip()
+        user.email = self.cleaned_data["email"].strip().lower()
+        if commit:
+            user.save()
         return user
 
 
@@ -147,6 +265,12 @@ class UserProfileUpdateForm(forms.ModelForm):
 
 class StudentProfileUpdateForm(forms.ModelForm):
     section = forms.ChoiceField(choices=SECTION_CHOICES)
+    roll_no = forms.CharField(
+        max_length=15,
+        required=True,
+        validators=[validate_numeric_roll_no],
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "pattern": r"\d{1,15}"}),
+    )
 
     class Meta:
         model = StudentProfile
@@ -169,13 +293,115 @@ class StudentProfileUpdateForm(forms.ModelForm):
         _apply_bootstrap_classes(self)
 
     def clean_roll_no(self):
-        roll_no = self.cleaned_data["roll_no"].strip().upper()
-        qs = StudentProfile.objects.filter(roll_no__iexact=roll_no)
+        roll_no = self.cleaned_data["roll_no"].strip()
+        qs = StudentProfile.objects.filter(roll_no=roll_no)
+        user_qs = User.objects.filter(username=roll_no)
         if self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise forms.ValidationError("This Roll Number is already assigned to another student.")
+            user_qs = user_qs.exclude(pk=self.instance.user_id)
+        if qs.exists() or user_qs.exists():
+            raise forms.ValidationError(DUPLICATE_ROLL_ERROR)
         return roll_no
+
+    @transaction.atomic
+    def save(self, commit=True):
+        profile = super().save(commit=False)
+        if commit:
+            if profile.user.username != profile.roll_no:
+                profile.user.username = profile.roll_no
+                profile.user.save(update_fields=["username"])
+            profile.save()
+        return profile
+
+
+class AdminStudentCreateForm(StudentRegistrationForm):
+    """Placement Admin form to manually register a new student."""
+
+
+class AdminStudentUpdateForm(forms.ModelForm):
+    """Placement Admin form to edit a student's profile, roll number, and optional password reset."""
+
+    first_name = forms.CharField(max_length=150, required=True)
+    last_name = forms.CharField(max_length=150, required=True)
+    email = forms.EmailField(required=True)
+    section = forms.ChoiceField(choices=SECTION_CHOICES)
+    roll_no = forms.CharField(
+        max_length=15,
+        required=True,
+        validators=[validate_numeric_roll_no],
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "pattern": r"\d{1,15}"}),
+    )
+    new_password = forms.CharField(
+        required=False,
+        widget=forms.PasswordInput(attrs={"placeholder": "Leave blank to keep current password"}),
+        label="Reset Password (Optional)",
+    )
+
+    class Meta:
+        model = StudentProfile
+        fields = (
+            "roll_no",
+            "course",
+            "branch",
+            "section",
+            "cgpa",
+            "active_backlogs",
+            "phone",
+            "resume",
+        )
+        widgets = {
+            "resume": forms.ClearableFileInput(attrs={"accept": ".pdf,application/pdf"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["first_name"].initial = self.instance.user.first_name
+            self.fields["last_name"].initial = self.instance.user.last_name
+            self.fields["email"].initial = self.instance.user.email
+        _apply_bootstrap_classes(self)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        qs = User.objects.filter(email__iexact=email)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.user_id)
+        if qs.exists():
+            raise forms.ValidationError("This email address is already in use.")
+        return email
+
+    def clean_roll_no(self):
+        roll_no = self.cleaned_data["roll_no"].strip()
+        qs = StudentProfile.objects.filter(roll_no=roll_no)
+        user_qs = User.objects.filter(username=roll_no)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+            user_qs = user_qs.exclude(pk=self.instance.user_id)
+        if qs.exists() or user_qs.exists():
+            raise forms.ValidationError(DUPLICATE_ROLL_ERROR)
+        return roll_no
+
+    def clean_new_password(self):
+        pwd = self.cleaned_data.get("new_password") or ""
+        if pwd:
+            validate_password(pwd, self.instance.user if self.instance else None)
+        return pwd
+
+    @transaction.atomic
+    def save(self, commit=True):
+        profile = super().save(commit=False)
+        user = profile.user
+        user.first_name = self.cleaned_data["first_name"].strip()
+        user.last_name = self.cleaned_data["last_name"].strip()
+        user.email = self.cleaned_data["email"].strip().lower()
+        user.username = profile.roll_no
+        new_pwd = self.cleaned_data.get("new_password")
+        if new_pwd:
+            user.set_password(new_pwd)
+        if commit:
+            user.save()
+            profile.save()
+        return profile
 
 
 class CompanyDriveForm(forms.ModelForm):
@@ -311,7 +537,7 @@ class StudentFilterForm(forms.Form):
     )
     username = forms.CharField(
         required=False,
-        widget=forms.TextInput(attrs={"placeholder": "Username, Name, or Roll No"}),
+        widget=forms.TextInput(attrs={"placeholder": "Roll No, Name, or Username"}),
     )
     placement_status = forms.ChoiceField(
         choices=PLACEMENT_FILTER_CHOICES,

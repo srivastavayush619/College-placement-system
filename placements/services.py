@@ -100,12 +100,12 @@ def evaluate_student_drive_eligibility(
     eligible_courses = drive.eligible_courses or []
     if eligible_courses and student.course not in eligible_courses:
         failures.append(
-            f"Course {student.course} is not in eligible courses ({', '.join(eligible_courses)})"
+            f"Course {student.course} is not eligible ({', '.join(eligible_courses)})"
         )
     eligible_branches = drive.eligible_branches or []
     if eligible_branches and student.branch not in eligible_branches:
         failures.append(
-            f"Branch {student.branch} is not in eligible branches ({', '.join(eligible_branches)})"
+            f"Branch {student.branch} is not eligible ({', '.join(eligible_branches)})"
         )
 
     if failures:
@@ -154,7 +154,7 @@ def apply_to_drive(student: StudentProfile, drive: CompanyDrive) -> Application:
 
 
 def filter_students_queryset(queryset, params):
-    """Apply Course, Branch, Section, Username, and Placement Status filters."""
+    """Apply Course, Branch, Section, Roll No/Name, and Placement Status filters."""
     course = (params.get("course") or "").strip()
     branch = (params.get("branch") or "").strip()
     section = (params.get("section") or "").strip().upper()
@@ -194,7 +194,7 @@ def filter_students_queryset(queryset, params):
 
 
 def filter_offcampus_queryset(queryset, params):
-    """Apply Course, Branch, Section, Username, and Status filters to off-campus records."""
+    """Apply Course, Branch, Section, Roll No/Name, and Status filters to off-campus records."""
     course = (params.get("course") or "").strip()
     branch = (params.get("branch") or "").strip()
     section = (params.get("section") or "").strip().upper()

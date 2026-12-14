@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Approvals | F-HIRE{% endblock %}
+{% block page_title %}Placement Admin Approvals{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{% url 'placements:admin_dashboard' %}" class="btn btn-outline-secondary btn-sm">Back to Dashboard</a>
+{% endblock %}
+
+{% block content %}
+<div class="card card-modern p-4 mb-4 border-start border-4 border-warning">
+  <h5 class="fw-bold mb-3">
+    <i class="bi bi-hourglass-split text-warning me-2"></i>Pending Admin Requests ({{ pending_admins|length }})
+  </h5>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Username</th>
+          <th>Staff ID</th>
+          <th>Full Name</th>
+          <th>Email</th>
+          <th>Mobile</th>
+          <th>Requested On</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for adm in pending_admins %}
+          <tr>
+            <td class="fw-semibold">@{{ adm.username }}</td>
+            <td><span class="badge bg-secondary-subtle text-secondary">{{ adm.staff_id|default:"N/A" }}</span></td>
+            <td>{{ adm.get_full_name|default:adm.username }}</td>
+            <td>{{ adm.email }}</td>
+            <td>{{ adm.mobile_number|default:"—" }}</td>
+            <td class="small">{{ adm.date_joined|date:"M d, Y" }}</td>
+            <td class="text-end">
+              <div class="d-inline-flex gap-1">
+                <form method="post" action="{% url 'placements:admin_approve_user' adm.pk %}">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                </form>
+                <form method="post" action="{% url 'placements:admin_reject_user' adm.pk %}" onsubmit="return confirm('Reject and delete this pending admin account?');">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-outline-danger btn-sm">Reject</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">No pending admin requests right now.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card card-modern p-4">
+  <h5 class="fw-bold mb-3">
+    <i class="bi bi-shield-check text-success me-2"></i>Approved Placement Admins ({{ approved_admins|length }})
+  </h5>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Username</th>
+          <th>Staff ID</th>
+          <th>Full Name</th>
+          <th>Email</th>
+          <th>Mobile</th>
+          <th>Role Level</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for adm in approved_admins %}
+          <tr>
+            <td class="fw-semibold">@{{ adm.username }}</td>
+            <td>{{ adm.staff_id|default:"—" }}</td>
+            <td>{{ adm.get_full_name|default:adm.username }}</td>
+            <td>{{ adm.email }}</td>
+            <td>{{ adm.mobile_number|default:"—" }}</td>
+            <td>
+              {% if adm.is_main_admin or adm.is_superuser %}
+                <span class="badge bg-primary">Main Placement Admin</span>
+              {% else %}
+                <span class="badge bg-success">Approved Admin</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

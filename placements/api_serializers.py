@@ -14,6 +14,7 @@ from .models import (
     OffCampusApplication,
     StudentProfile,
     User,
+    validate_numeric_roll_no,
     validate_pdf_file,
 )
 
@@ -78,12 +79,18 @@ class StudentProfileSerializer(serializers.ModelSerializer):
         return _protected_api_file_url(self.context.get("request"), obj.resume)
 
     def validate_roll_no(self, value):
-        roll = value.strip().upper()
-        qs = StudentProfile.objects.filter(roll_no__iexact=roll)
+        roll = value.strip()
+        validate_numeric_roll_no(roll)
+        qs = StudentProfile.objects.filter(roll_no=roll)
+        user_qs = User.objects.filter(username=roll)
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise serializers.ValidationError("This Roll Number is already registered.")
+            user_qs = user_qs.exclude(pk=self.instance.user_id)
+        if qs.exists() or user_qs.exists():
+            raise serializers.ValidationError(
+                "This Roll Number is already registered with another account. "
+                "Please contact placement officials."
+            )
         return roll
 
     def validate_email(self, value):
@@ -110,17 +117,19 @@ class StudentProfileSerializer(serializers.ModelSerializer):
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+        if "roll_no" in validated_data and user.username != instance.roll_no:
+            user.username = instance.roll_no
+            user.save(update_fields=["username"])
         instance.save()
         return instance
 
 
 class StudentRegisterAPISerializer(serializers.Serializer):
-    username = serializers.CharField(max_length=150)
     first_name = serializers.CharField(max_length=150)
     last_name = serializers.CharField(max_length=150)
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
-    roll_no = serializers.CharField(max_length=30)
+    roll_no = serializers.CharField(max_length=15, validators=[validate_numeric_roll_no])
     course = serializers.ChoiceField(choices=COURSE_CHOICES)
     branch = serializers.ChoiceField(choices=BRANCH_CHOICES)
     section = serializers.ChoiceField(choices=SECTION_CHOICES, default="A")
@@ -134,12 +143,6 @@ class StudentRegisterAPISerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=20)
     resume = serializers.FileField(required=False, allow_null=True, validators=[validate_pdf_file])
 
-    def validate_username(self, value):
-        uname = value.strip()
-        if User.objects.filter(username__iexact=uname).exists():
-            raise serializers.ValidationError("Username is already taken.")
-        return uname
-
     def validate_email(self, value):
         email = value.strip().lower()
         if User.objects.filter(email__iexact=email).exists():
@@ -147,9 +150,15 @@ class StudentRegisterAPISerializer(serializers.Serializer):
         return email
 
     def validate_roll_no(self, value):
-        roll = value.strip().upper()
-        if StudentProfile.objects.filter(roll_no__iexact=roll).exists():
-            raise serializers.ValidationError("This Roll Number is already registered.")
+        roll = value.strip()
+        if (
+            StudentProfile.objects.filter(roll_no=roll).exists()
+            or User.objects.filter(username=roll).exists()
+        ):
+            raise serializers.ValidationError(
+                "This Roll Number is already registered with another account. "
+                "Please contact placement officials."
+            )
         return roll
 
     def validate_password(self, value):
@@ -159,13 +168,15 @@ class StudentRegisterAPISerializer(serializers.Serializer):
     @transaction.atomic
     def create(self, validated_data):
         password = validated_data.pop("password")
+        roll_no = validated_data["roll_no"]
         user = User.objects.create_user(
-            username=validated_data.pop("username"),
+            username=roll_no,
             first_name=validated_data.pop("first_name").strip(),
             last_name=validated_data.pop("last_name").strip(),
             email=validated_data.pop("email"),
             password=password,
             role=User.Role.STUDENT,
+            is_approved=True,
         )
         StudentProfile.objects.create(user=user, **validated_data)
         return user

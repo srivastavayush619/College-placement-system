@@ -68,7 +68,7 @@
               <a href="{% url 'placements:admin_student_detail' app.student.pk %}" class="fw-semibold text-decoration-none">
                 {{ app.student.roll_no }} &mdash; {{ app.student.full_name }}
               </a>
-              <div class="small text-muted">@{{ app.student.user.username }} &bull; Offers: {{ app.student.offer_count }}/2</div>
+              <div class="small text-muted">Roll No: {{ app.student.roll_no }} &bull; Offers: {{ app.student.offer_count }}/2</div>
             </td>
             <td>{{ app.student.branch }} ({{ app.student.cgpa }})</td>
             <td>
