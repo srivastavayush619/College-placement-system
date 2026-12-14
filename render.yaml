@@ -1,9 +1,10 @@
 services:
   - type: web
-    name: college-placement-portal
+    name: f-hire-campus-portal
     runtime: python
     buildCommand: "./build.sh"
-    startCommand: "gunicorn placement_portal.wsgi:application"
+    startCommand: "gunicorn placement_portal.wsgi:application --preload --workers 2 --threads 4 --timeout 60"
+    healthCheckPath: /healthz/
     envVars:
       - key: DJANGO_DEBUG
         value: "False"

@@ -61,6 +61,58 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Staggered entrance animation for cards & alerts
+  const animatedTargets = document.querySelectorAll(
+    ".kpi-card, .card-modern, .auth-card, .alert"
+  );
+  animatedTargets.forEach((el, idx) => {
+    el.classList.add("animate-enter");
+    el.style.animationDelay = `${Math.min(idx * 55, 360)}ms`;
+  });
+
+  // Interactive button ripple effect
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".btn");
+    if (!btn || btn.disabled) return;
+    const rect = btn.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const ripple = document.createElement("span");
+    ripple.className = "btn-ripple";
+    ripple.style.width = ripple.style.height = `${size}px`;
+    ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+    ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+    btn.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 560);
+  });
+
+  // Interactive mouse parallax for translucent glass shapes
+  const glassShapes = document.querySelectorAll(".glass-shape[data-depth]");
+  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (glassShapes.length && !prefersReducedMotion) {
+    let rafPending = false;
+    let targetX = 0;
+    let targetY = 0;
+
+    window.addEventListener(
+      "mousemove",
+      (e) => {
+        targetX = e.clientX / window.innerWidth - 0.5;
+        targetY = e.clientY / window.innerHeight - 0.5;
+        if (rafPending) return;
+        rafPending = true;
+        window.requestAnimationFrame(() => {
+          glassShapes.forEach((shape) => {
+            const depth = parseFloat(shape.getAttribute("data-depth") || "20");
+            shape.style.setProperty("--px", `${(targetX * depth).toFixed(1)}px`);
+            shape.style.setProperty("--py", `${(targetY * depth).toFixed(1)}px`);
+          });
+          rafPending = false;
+        });
+      },
+      { passive: true }
+    );
+  }
+
   // Initialize Bootstrap 5 Toast notifications for Django messages
   const toastElements = document.querySelectorAll(".toast");
   toastElements.forEach((toastEl) => {
@@ -69,4 +121,29 @@ document.addEventListener("DOMContentLoaded", () => {
       toast.show();
     }
   });
+
+  // Register PWA Service Worker & handle Install App prompt
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
+  let deferredInstallPrompt = null;
+  const installBtn = document.getElementById("installAppBtn");
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installBtn) {
+      installBtn.classList.remove("d-none");
+    }
+  });
+
+  if (installBtn) {
+    installBtn.addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installBtn.classList.add("d-none");
+    });
+  }
 });

@@ -9,6 +9,11 @@ app_name = "placements"
 urlpatterns = [
     # Root & Authentication
     path("", views.home_view, name="home"),
+    path("sw.js", views.service_worker_view, name="service_worker"),
+    path("offline/", views.offline_view, name="offline"),
+    path("healthz/", views.healthz_view, name="healthz"),
+    path("robots.txt", views.robots_txt_view, name="robots_txt"),
+    path("sitemap.xml", views.sitemap_xml_view, name="sitemap_xml"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("register/", views.register_student_view, name="register"),

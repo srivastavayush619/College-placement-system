@@ -133,4 +133,41 @@
   </div>
 </div>
 
-<script id="analytics-chart-data" type="application/json">{{ chart_json|safe }}</script>
+{% if course_rows %}
+<div class="card card-modern p-4 mt-4">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0"><i class="bi bi-mortarboard me-2 text-primary"></i>Course-Wise Placement Statistics</h5>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Course</th>
+          <th class="text-center">Total Students</th>
+          <th class="text-center">Placed</th>
+          <th class="text-center">Unplaced</th>
+          <th class="text-center">Placement %</th>
+          <th class="text-center">Total Offers</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in course_rows %}
+          <tr>
+            <td>
+              <span class="fw-semibold">{{ row.course }}</span>
+              <div class="small text-muted">{{ row.course_name }}</div>
+            </td>
+            <td class="text-center">{{ row.total }}</td>
+            <td class="text-center"><span class="badge bg-success-subtle text-success fw-semibold">{{ row.placed }}</span></td>
+            <td class="text-center"><span class="badge bg-secondary-subtle text-secondary fw-semibold">{{ row.unplaced }}</span></td>
+            <td class="text-center fw-semibold">{{ row.placement_rate }}%</td>
+            <td class="text-center fw-bold">{{ row.total_offers }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{{ chart_payload|json_script:"analytics-chart-data" }}

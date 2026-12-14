@@ -9,6 +9,7 @@ from django.utils import timezone
 from .models import (
     BRANCH_CHOICES,
     CATEGORY_RANK,
+    COURSE_CHOICES,
     Application,
     CompanyCategory,
     CompanyDrive,
@@ -340,6 +341,32 @@ def build_analytics_data():
         },
     }
 
+    # Course-wise statistics across the campus
+    course_labels_map = dict(COURSE_CHOICES)
+    course_rows = []
+    present_courses = set(students_qs.values_list("course", flat=True).distinct())
+    ordered_courses = [code for code, _ in COURSE_CHOICES if code in present_courses]
+    for extra in sorted(present_courses - set(ordered_courses)):
+        ordered_courses.append(extra)
+
+    for course_code in ordered_courses:
+        c_students = students_qs.filter(course=course_code)
+        c_total = c_students.count()
+        c_placed = c_students.filter(offer_count__gte=1).count()
+        c_offers = placed_apps.filter(student__course=course_code).count()
+        c_rate = round((c_placed / c_total) * 100, 1) if c_total else 0.0
+        course_rows.append(
+            {
+                "course": course_code,
+                "course_name": course_labels_map.get(course_code, course_code),
+                "total": c_total,
+                "placed": c_placed,
+                "unplaced": c_total - c_placed,
+                "placement_rate": c_rate,
+                "total_offers": c_offers,
+            }
+        )
+
     return {
         "kpis": {
             "total_students": total_students,
@@ -354,5 +381,6 @@ def build_analytics_data():
             "average_package": average_package,
         },
         "branch_rows": branch_rows,
+        "course_rows": course_rows,
         "chart_payload": chart_payload,
     }

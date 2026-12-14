@@ -1,9 +1,13 @@
 """Automated test suite for RBAC, Placement Rules (Dream > Core > Mass), and Portal Workflows."""
 
+import shutil
+import tempfile
 from datetime import timedelta
 from decimal import Decimal
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -14,6 +18,7 @@ from .models import (
     OffCampusApplication,
     StudentProfile,
     User,
+    validate_pdf_file,
 )
 from .services import (
     PlacementPolicyError,
@@ -341,3 +346,288 @@ class RBACAndWorkflowTests(PlacementSystemTestBase):
         resp = self.client.get(reverse("placements:management_offcampus_list"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Stripe")
+
+
+class CampusMultiBranchAndSecurityTests(PlacementSystemTestBase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.temp_media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.temp_media, True)
+
+    def test_other_campus_courses_and_branches_placement_flow(self):
+        mba_user = User.objects.create_user(
+            username="stu_mba_fin",
+            first_name="Ritu",
+            last_name="Sinha",
+            email="ritu@student.edu",
+            password="Password@123",
+            role=User.Role.STUDENT,
+        )
+        mba_student = StudentProfile.objects.create(
+            user=mba_user,
+            roll_no="24MBA011",
+            course="MBA",
+            branch="FIN",
+            section="A",
+            cgpa=Decimal("8.20"),
+            active_backlogs=0,
+            phone="9876543211",
+        )
+        fin_drive = CompanyDrive.objects.create(
+            company_name="FinEdge",
+            job_role="Financial Analyst",
+            job_description="Campus finance drive",
+            package_lpa=Decimal("9.50"),
+            category=CompanyCategory.CORE,
+            min_cgpa=Decimal("7.00"),
+            max_backlogs=0,
+            eligible_courses=["MBA", "B.Com", "BBA"],
+            eligible_branches=["FIN", "General"],
+            drive_date=self.today + timedelta(days=10),
+            application_deadline=self.today + timedelta(days=5),
+            is_active=True,
+        )
+
+        # Engineering student is ineligible for MBA/FIN drive
+        cse_res = evaluate_student_drive_eligibility(self.student, fin_drive)
+        self.assertEqual(cse_res.status_badge, "Ineligible (Criteria)")
+
+        # MBA/FIN student is eligible and can get placed
+        mba_res = evaluate_student_drive_eligibility(mba_student, fin_drive)
+        self.assertEqual(mba_res.status_badge, "Eligible")
+        app = apply_to_drive(mba_student, fin_drive)
+        app.status = Application.Status.PLACED
+        app.save()
+        mba_student.refresh_from_db()
+        self.assertEqual(mba_student.offer_count, 1)
+
+        analytics = build_analytics_data()
+        self.assertTrue(any(row["course"] == "MBA" and row["placed"] == 1 for row in analytics["course_rows"]))
+
+    def test_protected_media_prevents_unauthenticated_and_idor_leaks(self):
+        with override_settings(MEDIA_ROOT=self.temp_media):
+            self.student.resume = SimpleUploadedFile(
+                "kiran_resume.pdf",
+                b"%PDF-1.4 sample resume bytes",
+                content_type="application/pdf",
+            )
+            self.student.save()
+            media_url = self.student.resume.url
+
+            other_user = User.objects.create_user(
+                username="other_stu",
+                email="other@student.edu",
+                password="Password@123",
+                role=User.Role.STUDENT,
+            )
+            StudentProfile.objects.create(
+                user=other_user,
+                roll_no="21BCA055",
+                course="BCA",
+                branch="BCA",
+                section="B",
+                cgpa=Decimal("7.80"),
+                active_backlogs=0,
+                phone="9990001112",
+            )
+
+            # 1. Anonymous user blocked (redirected to login)
+            anon_resp = self.client.get(media_url)
+            self.assertEqual(anon_resp.status_code, 302)
+            self.assertIn(reverse("placements:login"), anon_resp["Location"])
+
+            # 2. Another student blocked (IDOR prevented -> 403)
+            self.client.login(username="other_stu", password="Password@123")
+            idor_resp = self.client.get(media_url)
+            self.assertEqual(idor_resp.status_code, 403)
+            self.client.logout()
+
+            # 3. Owner student allowed
+            self.client.login(username="stu_cse", password="Password@123")
+            owner_resp = self.client.get(media_url)
+            self.assertEqual(owner_resp.status_code, 200)
+            self.assertEqual(owner_resp["X-Content-Type-Options"], "nosniff")
+            self.client.logout()
+
+            # 4. Path traversal blocked
+            self.client.login(username="admin_user", password="Password@123")
+            trav_resp = self.client.get("/media/../db.sqlite3")
+            self.assertIn(trav_resp.status_code, (403, 404))
+
+    def test_magic_byte_pdf_validation_rejects_disguised_files(self):
+        fake_pdf = SimpleUploadedFile(
+            "malicious.pdf",
+            b"<script>alert('xss')</script>",
+            content_type="application/pdf",
+        )
+        with self.assertRaises(ValidationError):
+            validate_pdf_file(fake_pdf)
+
+    def test_csv_formula_injection_escaped_and_fhiring_branding(self):
+        self.student_user.first_name = "=CMD|'calc'!A0"
+        self.student_user.save()
+        self.client.login(username="admin_user", password="Password@123")
+
+        csv_resp = self.client.get(reverse("placements:admin_students_export_csv"))
+        self.assertEqual(csv_resp.status_code, 200)
+        body = csv_resp.content.decode("utf-8-sig")
+        self.assertIn("'=CMD|'calc'!A0", body)
+
+        dash_resp = self.client.get(reverse("placements:admin_dashboard"))
+        self.assertContains(dash_resp, "F-HIRE")
+        self.assertContains(dash_resp, "mobile-bottom-nav")
+        self.assertContains(dash_resp, "manifest.webmanifest")
+
+    def test_pwa_service_worker_and_offline_routes(self):
+        sw_resp = self.client.get("/sw.js")
+        self.assertEqual(sw_resp.status_code, 200)
+        self.assertIn("application/javascript", sw_resp["Content-Type"])
+        self.assertContains(sw_resp, "fhire-shell-v1")
+
+        off_resp = self.client.get("/offline/")
+        self.assertEqual(off_resp.status_code, 200)
+        self.assertContains(off_resp, "You Are Offline")
+
+        hz_resp = self.client.get("/healthz/")
+        self.assertEqual(hz_resp.status_code, 200)
+        self.assertEqual(hz_resp.json()["status"], "ok")
+
+        rob_resp = self.client.get("/robots.txt")
+        self.assertEqual(rob_resp.status_code, 200)
+        self.assertContains(rob_resp, "Sitemap:")
+
+        map_resp = self.client.get("/sitemap.xml")
+        self.assertEqual(map_resp.status_code, 200)
+        self.assertContains(map_resp, "<urlset")
+
+    def test_login_rate_limiting_blocks_bruteforce(self):
+        login_url = reverse("placements:login")
+        for _ in range(8):
+            resp = self.client.post(
+                login_url,
+                {"username": "stu_cse", "password": "WrongPassword!"},
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked = self.client.post(
+            login_url,
+            {"username": "stu_cse", "password": "Password@123"},
+        )
+        self.assertEqual(blocked.status_code, 429)
+
+
+class MobileAPITests(PlacementSystemTestBase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.temp_media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.temp_media, True)
+
+    def _auth_header(self, username, password="Password@123"):
+        resp = self.client.post(
+            "/api/v1/auth/login/",
+            data={"username": username, "password": password},
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        return {"HTTP_AUTHORIZATION": f"Bearer {resp.json()['access']}"}
+
+    def test_api_register_apply_policy_offcampus_and_protected_file(self):
+        with override_settings(MEDIA_ROOT=self.temp_media):
+            resume = SimpleUploadedFile(
+                "mobile_resume.pdf",
+                b"%PDF-1.4 mobile resume",
+                content_type="application/pdf",
+            )
+            reg_resp = self.client.post(
+                "/api/v1/auth/register/",
+                {
+                    "username": "mobile_mca",
+                    "first_name": "Tara",
+                    "last_name": "Verma",
+                    "email": "tara@student.edu",
+                    "password": "StrongPass@2026",
+                    "roll_no": "24MCA099",
+                    "course": "MCA",
+                    "branch": "MCA",
+                    "section": "A",
+                    "cgpa": "8.40",
+                    "active_backlogs": "0",
+                    "phone": "9876543219",
+                    "resume": resume,
+                },
+            )
+            self.assertEqual(reg_resp.status_code, 201)
+            body = reg_resp.json()
+            headers = {"HTTP_AUTHORIZATION": f"Bearer {body['access']}"}
+
+            # Student can download own resume via JWT /api/v1/files/...
+            resume_url = body["student_profile"]["resume_url"]
+            rel_api_path = "/" + resume_url.split("/", 3)[-1]
+            self.assertEqual(self.client.get(rel_api_path, **headers).status_code, 200)
+
+            # Another student gets 403 on that file
+            other_headers = self._auth_header("stu_cse")
+            self.assertEqual(self.client.get(rel_api_path, **other_headers).status_code, 403)
+
+            # Student off-campus CRUD
+            off_resp = self.client.post(
+                "/api/v1/student/offcampus/",
+                data={
+                    "company_name": "Razorpay",
+                    "role": "SDE",
+                    "package_lpa": "16.00",
+                    "applied_date": str(self.today),
+                    "status": "Applied",
+                },
+                content_type="application/json",
+                **headers,
+            )
+            self.assertEqual(off_resp.status_code, 201)
+            self.assertEqual(len(self.client.get("/api/v1/student/offcampus/", **headers).json()), 1)
+
+    def test_api_student_apply_admin_update_and_management_readonly(self):
+        stu_headers = self._auth_header("stu_cse")
+        adm_headers = self._auth_header("admin_user")
+        mgmt_headers = self._auth_header("mgmt_user")
+
+        # Apply to Core drive via API
+        apply_resp = self.client.post(
+            f"/api/v1/student/drives/{self.core_drive.pk}/apply/",
+            **stu_headers,
+        )
+        self.assertEqual(apply_resp.status_code, 201)
+        app_id = apply_resp.json()["application"]["id"]
+
+        # Admin marks Placed via API -> auto-syncs offer count & blocks Mass drive
+        upd_resp = self.client.patch(
+            f"/api/v1/admin/applications/{app_id}/",
+            data={"status": "Placed", "remarks": "Selected"},
+            content_type="application/json",
+            **adm_headers,
+        )
+        self.assertEqual(upd_resp.status_code, 200)
+
+        # Student now blocked from Mass drive via API
+        mass_block = self.client.post(
+            f"/api/v1/student/drives/{self.mass_drive.pk}/apply/",
+            **stu_headers,
+        )
+        self.assertEqual(mass_block.status_code, 400)
+        self.assertIn("Core", mass_block.json()["detail"])
+
+        # Admin CSV export & analytics via API
+        self.assertEqual(
+            self.client.get("/api/v1/admin/students/export-csv/", **adm_headers).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get("/api/v1/management/analytics/", **mgmt_headers).status_code,
+            200,
+        )
+        # Management blocked from Admin write endpoints
+        self.assertEqual(
+            self.client.post("/api/v1/admin/drives/", data={}, content_type="application/json", **mgmt_headers).status_code,
+            403,
+        )

@@ -11,20 +11,29 @@ from django.utils import timezone
 COURSE_CHOICES = [
     ("B.Tech", "B.Tech"),
     ("M.Tech", "M.Tech"),
-    ("MCA", "MCA"),
-    ("MBA", "MBA"),
     ("BCA", "BCA"),
+    ("MCA", "MCA"),
+    ("BBA", "BBA"),
+    ("MBA", "MBA"),
     ("B.Sc", "B.Sc"),
+    ("B.Com", "B.Com"),
 ]
 
 BRANCH_CHOICES = [
     ("CSE", "CSE - Computer Science & Engineering"),
     ("IT", "IT - Information Technology"),
     ("AIDS", "AI & DS - Artificial Intelligence & Data Science"),
+    ("AIML", "AI & ML - Artificial Intelligence & Machine Learning"),
+    ("CyberSecurity", "CS - Cyber Security"),
     ("ECE", "ECE - Electronics & Communication"),
     ("EEE", "EEE - Electrical & Electronics"),
     ("ME", "ME - Mechanical Engineering"),
     ("CE", "CE - Civil Engineering"),
+    ("BCA", "BCA - Bachelor of Computer Applications"),
+    ("MCA", "MCA - Master of Computer Applications"),
+    ("DS", "DS - Data Science & Analytics"),
+    ("FIN", "FIN - Finance & Accounting"),
+    ("MKT", "MKT - Marketing & HR"),
     ("General", "General / Management"),
 ]
 
@@ -36,22 +45,41 @@ SECTION_CHOICES = [
 ]
 
 
+def _read_magic_bytes(file_field, length=8):
+    """Read leading bytes from an uploaded file without losing stream position."""
+    pos = file_field.tell() if hasattr(file_field, "tell") else 0
+    file_field.seek(0)
+    header = file_field.read(length)
+    file_field.seek(pos)
+    return header
+
+
 def validate_pdf_file(value):
-    """Validate that uploaded resume files are PDFs within 5 MB."""
+    """Validate that uploaded resume files are genuine PDFs within 5 MB."""
     ext = os.path.splitext(value.name)[1].lower()
     if ext != ".pdf":
         raise ValidationError("Only PDF (.pdf) files are allowed for resumes.")
     if value.size > 5 * 1024 * 1024:
         raise ValidationError("Resume file size must not exceed 5 MB.")
+    header = _read_magic_bytes(value, 5)
+    if not header.startswith(b"%PDF-"):
+        raise ValidationError("Invalid PDF content detected. Please upload a genuine PDF file.")
 
 
 def validate_offer_letter_file(value):
-    """Validate that uploaded offer letters are PDF/DOC/DOCX within 5 MB."""
+    """Validate that uploaded offer letters are genuine PDF/DOC/DOCX within 5 MB."""
     ext = os.path.splitext(value.name)[1].lower()
     if ext not in {".pdf", ".doc", ".docx"}:
         raise ValidationError("Offer letter must be a PDF, DOC, or DOCX file.")
     if value.size > 5 * 1024 * 1024:
         raise ValidationError("Offer letter file size must not exceed 5 MB.")
+    header = _read_magic_bytes(value, 8)
+    if ext == ".pdf" and not header.startswith(b"%PDF-"):
+        raise ValidationError("Invalid PDF content detected in offer letter.")
+    if ext == ".docx" and not header.startswith(b"PK\x03\x04"):
+        raise ValidationError("Invalid DOCX content detected in offer letter.")
+    if ext == ".doc" and not header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        raise ValidationError("Invalid DOC content detected in offer letter.")
 
 
 class CompanyCategory(models.TextChoices):

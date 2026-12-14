@@ -1,12 +1,19 @@
 """Views for authentication, Student, Placement Admin, and College Management modules."""
 
 import csv
-import json
+import hashlib
+import mimetypes
+import os
+import posixpath
+from pathlib import Path
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -51,6 +58,23 @@ from .services import (
 # ---------------------------------------------------------------------------
 
 
+def _csv_safe(value):
+    """Prevent CSV formula injection when exporting user-supplied text to Excel."""
+    text = str(value) if value is not None else ""
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
+
+
+def _login_rate_limit_key(request, username):
+    ip = (
+        request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
+        or request.META.get("REMOTE_ADDR", "unknown")
+    )
+    digest = hashlib.sha256(f"{ip}:{(username or '').lower()}".encode("utf-8")).hexdigest()
+    return f"login_fail:{digest}"
+
+
 def _safe_next_url(request, fallback_url_name):
     """Return a safe internal redirect URL from POST/GET 'next', or reverse fallback."""
     candidate = (request.POST.get("next") or request.GET.get("next") or "").strip()
@@ -75,7 +99,18 @@ def login_view(request):
 
     form = StyledAuthenticationForm(request, data=request.POST or None)
     if request.method == "POST":
+        attempted_user = request.POST.get("username", "").strip()
+        rl_key = _login_rate_limit_key(request, attempted_user)
+        failures = cache.get(rl_key, 0)
+        if failures >= 8:
+            messages.error(
+                request,
+                "Too many failed login attempts. Please wait 5 minutes before trying again.",
+            )
+            return render(request, "auth/login.html", {"form": form}, status=429)
+
         if form.is_valid():
+            cache.delete(rl_key)
             user = form.get_user()
             login(request, user)
             messages.success(
@@ -84,9 +119,18 @@ def login_view(request):
             )
             next_url = _safe_next_url(request, user.get_dashboard_url_name())
             return redirect(next_url)
+
+        cache.set(rl_key, failures + 1, timeout=300)
         messages.error(request, "Invalid username or password. Please try again.")
 
-    return render(request, "auth/login.html", {"form": form})
+    return render(
+        request,
+        "auth/login.html",
+        {
+            "form": form,
+            "google_site_verification": os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip(),
+        },
+    )
 
 
 @require_POST
@@ -112,7 +156,14 @@ def register_student_view(request):
             return redirect("placements:student_dashboard")
         messages.error(request, "Please correct the errors highlighted below.")
 
-    return render(request, "auth/register.html", {"form": form})
+    return render(
+        request,
+        "auth/register.html",
+        {
+            "form": form,
+            "google_site_verification": os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip(),
+        },
+    )
 
 
 @login_required
@@ -137,6 +188,94 @@ def dashboard_redirect_view(request):
 @login_required
 def policy_view(request):
     return render(request, "shared/policy.html")
+
+
+def service_worker_view(request):
+    return render(request, "pwa/sw.js", content_type="application/javascript")
+
+
+def offline_view(request):
+    return render(request, "pwa/offline.html")
+
+
+def healthz_view(request):
+    """Lightweight zero-DB health endpoint for Render checks and keep-alive pings."""
+    return JsonResponse({"status": "ok", "app": "F-HIRE"})
+
+
+def robots_txt_view(request):
+    sitemap_url = request.build_absolute_uri(reverse("placements:sitemap_xml"))
+    content = (
+        "User-agent: *\n"
+        "Allow: /login/\n"
+        "Allow: /register/\n"
+        "Disallow: /student/\n"
+        "Disallow: /placement-admin/\n"
+        "Disallow: /management/\n"
+        "Disallow: /api/\n"
+        "Disallow: /media/\n"
+        "Disallow: /django-admin/\n"
+        f"Sitemap: {sitemap_url}\n"
+    )
+    return HttpResponse(content, content_type="text/plain")
+
+
+def sitemap_xml_view(request):
+    urls = [
+        request.build_absolute_uri(reverse("placements:login")),
+        request.build_absolute_uri(reverse("placements:register")),
+    ]
+    items = "".join(
+        f"<url><loc>{u}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>"
+        for u in urls
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"{items}</urlset>"
+    )
+    return HttpResponse(xml, content_type="application/xml")
+
+
+@login_required
+def protected_media_view(request, file_path):
+    """Serve resumes and offer letters only to authenticated, authorized users."""
+    normalized = posixpath.normpath(file_path.replace("\\", "/")).lstrip("/")
+    if not normalized or normalized.startswith("../") or "/../" in normalized:
+        raise Http404("File not found.")
+
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    target_path = (media_root / normalized).resolve()
+    try:
+        target_path.relative_to(media_root)
+    except ValueError as exc:
+        raise Http404("File not found.") from exc
+
+    if not target_path.is_file():
+        raise Http404("File not found.")
+
+    user = request.user
+    authorized = user.is_superuser or user.is_placement_admin or user.is_management
+    if not authorized and user.is_student:
+        profile = getattr(user, "student_profile", None)
+        if profile is not None:
+            own_resume = bool(profile.resume and profile.resume.name == normalized)
+            own_oncampus = profile.applications.filter(offer_letter=normalized).exists()
+            own_offcampus = profile.offcampus_applications.filter(offer_letter=normalized).exists()
+            authorized = own_resume or own_oncampus or own_offcampus
+
+    if not authorized:
+        return render(request, "shared/403.html", status=403)
+
+    content_type, _ = mimetypes.guess_type(str(target_path))
+    response = FileResponse(
+        open(target_path, "rb"),
+        content_type=content_type or "application/octet-stream",
+    )
+    disposition = "inline" if target_path.suffix.lower() == ".pdf" else "attachment"
+    response["Content-Disposition"] = f'{disposition}; filename="{target_path.name}"'
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -414,7 +553,8 @@ def admin_dashboard(request):
         {
             "kpis": analytics["kpis"],
             "branch_rows": analytics["branch_rows"],
-            "chart_json": json.dumps(analytics["chart_payload"]),
+            "course_rows": analytics["course_rows"],
+            "chart_payload": analytics["chart_payload"],
             "recent_drives": recent_drives,
             "recent_applications": recent_applications,
         },
@@ -430,7 +570,8 @@ def admin_analytics_view(request):
         {
             "kpis": analytics["kpis"],
             "branch_rows": analytics["branch_rows"],
-            "chart_json": json.dumps(analytics["chart_payload"]),
+            "course_rows": analytics["course_rows"],
+            "chart_payload": analytics["chart_payload"],
         },
     )
 
@@ -597,19 +738,19 @@ def admin_students_export_csv_view(request):
         ]
         writer.writerow(
             [
-                s.roll_no,
-                s.user.username,
-                s.full_name,
-                s.user.email,
-                s.phone,
-                s.course,
-                s.branch,
-                s.section,
+                _csv_safe(s.roll_no),
+                _csv_safe(s.user.username),
+                _csv_safe(s.full_name),
+                _csv_safe(s.user.email),
+                _csv_safe(s.phone),
+                _csv_safe(s.course),
+                _csv_safe(s.branch),
+                _csv_safe(s.section),
                 s.cgpa,
                 s.active_backlogs,
                 s.offer_count,
-                s.highest_placed_category or "Unplaced",
-                "; ".join(placed_companies) if placed_companies else "None",
+                _csv_safe(s.highest_placed_category or "Unplaced"),
+                _csv_safe("; ".join(placed_companies) if placed_companies else "None"),
             ]
         )
 
@@ -743,7 +884,12 @@ def admin_offcampus_update_status_view(request, pk):
         record.status = new_status
         if "offer_letter" in request.FILES:
             record.offer_letter = request.FILES["offer_letter"]
-        record.save()
+        try:
+            record.full_clean()
+            record.save()
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+            return redirect("placements:admin_offcampus_list")
         messages.success(
             request,
             f"Updated off-campus status for {record.student.roll_no} to {record.status}.",
@@ -767,7 +913,8 @@ def management_dashboard(request):
         {
             "kpis": analytics["kpis"],
             "branch_rows": analytics["branch_rows"],
-            "chart_json": json.dumps(analytics["chart_payload"]),
+            "course_rows": analytics["course_rows"],
+            "chart_payload": analytics["chart_payload"],
         },
     )
 
@@ -781,7 +928,8 @@ def management_analytics_view(request):
         {
             "kpis": analytics["kpis"],
             "branch_rows": analytics["branch_rows"],
-            "chart_json": json.dumps(analytics["chart_payload"]),
+            "course_rows": analytics["course_rows"],
+            "chart_payload": analytics["chart_payload"],
         },
     )
 

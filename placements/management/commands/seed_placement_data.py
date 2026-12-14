@@ -28,16 +28,21 @@ class Command(BaseCommand):
                 "last_name": "Srivastav",
                 "email": "placement.admin@college.edu",
                 "role": User.Role.PLACEMENT_ADMIN,
-                "is_staff": True,
+                "is_staff": False,
             },
         )
         if created:
             admin_user.set_password("Admin@1234")
             admin_user.save()
-        elif admin_user.first_name != "Ayush" or admin_user.last_name != "Srivastav":
+        elif (
+            admin_user.first_name != "Ayush"
+            or admin_user.last_name != "Srivastav"
+            or admin_user.is_staff
+        ):
             admin_user.first_name = "Ayush"
             admin_user.last_name = "Srivastav"
-            admin_user.save(update_fields=["first_name", "last_name"])
+            admin_user.is_staff = False
+            admin_user.save(update_fields=["first_name", "last_name", "is_staff"])
 
         mgmt_user, created = User.objects.get_or_create(
             username="college_dean",
@@ -59,6 +64,9 @@ class Command(BaseCommand):
             ("sneha_ece", "Sneha", "Patel", "21ECE021", "B.Tech", "ECE", "A", Decimal("8.10"), 0),
             ("vikram_me", "Vikram", "Rao", "21ME009", "B.Tech", "ME", "B", Decimal("6.80"), 1),
             ("ananya_aids", "Ananya", "Iyer", "21AI005", "B.Tech", "AIDS", "A", Decimal("8.50"), 0),
+            ("kabir_mca", "Kabir", "Singh", "24MCA012", "MCA", "MCA", "A", Decimal("8.30"), 0),
+            ("nisha_mba", "Nisha", "Gupta", "24MBA018", "MBA", "FIN", "A", Decimal("8.05"), 0),
+            ("arjun_bca", "Arjun", "Das", "23BCA007", "BCA", "BCA", "B", Decimal("7.90"), 0),
         ]
 
         students = {}
@@ -75,7 +83,7 @@ class Command(BaseCommand):
             if u_created:
                 user.set_password("Student@1234")
                 user.save()
-            profile, _ = StudentProfile.objects.get_or_create(
+            profile, p_created = StudentProfile.objects.get_or_create(
                 user=user,
                 defaults={
                     "roll_no": roll,
@@ -87,6 +95,9 @@ class Command(BaseCommand):
                     "phone": "9876543210",
                 },
             )
+            if not p_created and profile.branch == "CA":
+                profile.branch = branch
+                profile.save(update_fields=["branch"])
             students[uname] = profile
 
         drives_specs = [
@@ -130,15 +141,26 @@ class Command(BaseCommand):
                 Decimal("7.60"),
                 Decimal("7.00"),
                 0,
-                ["B.Tech", "MCA", "MBA"],
-                ["CSE", "IT", "AIDS", "ECE", "General"],
+                ["B.Tech", "MCA", "MBA", "BCA"],
+                ["CSE", "IT", "AIDS", "AIML", "ECE", "BCA", "MCA", "FIN", "General"],
                 "Deliver cloud architecture and enterprise transformation engagements.",
+            ),
+            (
+                "TCS Campus Hiring",
+                "Graduate Engineer & Associate Trainee",
+                CompanyCategory.MASS,
+                Decimal("4.20"),
+                Decimal("6.00"),
+                1,
+                ["B.Tech", "M.Tech", "BCA", "MCA", "B.Sc", "BBA", "MBA", "B.Com"],
+                ["CSE", "IT", "AIDS", "AIML", "CyberSecurity", "ECE", "EEE", "ME", "CE", "BCA", "MCA", "DS", "FIN", "MKT", "General"],
+                "Pan-campus recruitment open across major engineering, computer applications, sciences, and management streams.",
             ),
         ]
 
         drives = {}
         for cname, role, cat, pkg, min_cgpa, max_bl, courses, branches, jd in drives_specs:
-            drive, _ = CompanyDrive.objects.get_or_create(
+            drive, d_created = CompanyDrive.objects.get_or_create(
                 company_name=cname,
                 job_role=role,
                 defaults={
@@ -155,6 +177,10 @@ class Command(BaseCommand):
                     "created_by": admin_user,
                 },
             )
+            if not d_created and cname in ("Deloitte USI", "TCS Campus Hiring"):
+                drive.eligible_courses = courses
+                drive.eligible_branches = branches
+                drive.save(update_fields=["eligible_courses", "eligible_branches"])
             drives[cname] = drive
 
         sample_apps = [

@@ -1,4 +1,4 @@
-# College Placement Management System
+# F-HIRE (Campus Placement Management System)
 
 A production-ready Django web application for managing campus recruitment drives, strict placement policy enforcement (`Dream > Core > Mass`), student applications, off-campus tracking, CSV exports, and interactive Chart.js analytics across **Student**, **Placement Department Admin**, and **College Management** roles.
 
