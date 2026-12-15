@@ -1,8 +1,8 @@
-const CACHE_NAME = "fhire-shell-v1";
+const CACHE_NAME = "fhire-shell-v2";
 const SHELL_ASSETS = [
   "/offline/",
-  "/static/css/app.css",
-  "/static/js/app.js",
+  "/static/css/app.css?v=2",
+  "/static/js/app.js?v=2",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/static/manifest.webmanifest"
@@ -32,10 +32,22 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static assets: cache-first
+  // Static assets: stale-while-revalidate so updates apply automatically while working offline
   if (url.origin === self.location.origin && url.pathname.startsWith("/static/")) {
     event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request))
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(request).then((cached) => {
+          const networkFetch = fetch(request)
+            .then((response) => {
+              if (response && response.ok) {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached);
+          return cached || networkFetch;
+        })
+      )
     );
     return;
   }

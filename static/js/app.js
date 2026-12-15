@@ -19,6 +19,17 @@ document.addEventListener("DOMContentLoaded", () => {
     backdrop.addEventListener("click", closeSidebar);
   }
 
+  if (sidebar) {
+    sidebar.querySelectorAll(".sidebar-link").forEach((link) => {
+      link.addEventListener("click", () => {
+        if (window.innerWidth < 992) closeSidebar();
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeSidebar();
+    });
+  }
+
   // Dark / Light Theme Toggle
   const themeToggleBtn = document.getElementById("themeToggleBtn");
   const themeIcon = document.getElementById("themeToggleIcon");

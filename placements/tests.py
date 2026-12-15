@@ -488,7 +488,7 @@ class CampusMultiBranchAndSecurityTests(PlacementSystemTestBase):
         sw_resp = self.client.get("/sw.js")
         self.assertEqual(sw_resp.status_code, 200)
         self.assertIn("application/javascript", sw_resp["Content-Type"])
-        self.assertContains(sw_resp, "fhire-shell-v1")
+        self.assertContains(sw_resp, "fhire-shell-v2")
 
         off_resp = self.client.get("/offline/")
         self.assertEqual(off_resp.status_code, 200)
